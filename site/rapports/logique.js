@@ -10,17 +10,23 @@ export const STATUTS_REDACTION = ['Brouillon', 'À reprendre'];
 
 // --- Type et en-tête ---
 
-// Type proposé d'office (APP § 11) : grade MD1 → MD ; Type_nomination STG → PSTG ; sinon CLASSIQUE.
-/** @param {{ Grade?: any, Type_nomination?: any } | null | undefined} prof @returns {'MD' | 'PSTG' | 'CLASSIQUE'} */
-export function typePropose(prof) {
+// Type proposé d'office (APP § 11) : grade MD1 → MD ; stagiaire → PSTG (Type_nomination STG, STR, AIS — codes de
+// Parametres.codes_stagiaires —, ou fiche du suivi PSTG de l'année non écartée : agrégé·e interne, stagiaire nommé·e
+// après la rentrée, 2026-11-29) ; sinon CLASSIQUE.
+const CODES_STAGIAIRES = ['stg', 'str', 'ais'];
+/** @typedef {{ stagiaire?: Record<string, any> | null, codes?: string[] }} OptionsType */
+const estSuivi = (/** @type {OptionsType} */ o) => !!(o.stagiaire && !/cart/i.test(String(o.stagiaire.Suivi || '')));
+/** @param {{ Grade?: any, Type_nomination?: any } | null | undefined} prof @param {OptionsType} [o] @returns {'MD' | 'PSTG' | 'CLASSIQUE'} */
+export function typePropose(prof, o = {}) {
   if (!prof) return 'CLASSIQUE';
   if (norm(prof.Grade).replace(/\s/g, '') === 'md1') return 'MD';
-  if (norm(prof.Type_nomination) === 'stg') return 'PSTG';
+  if ((o.codes || CODES_STAGIAIRES).includes(norm(prof.Type_nomination)) || estSuivi(o)) return 'PSTG';
   return 'CLASSIQUE';
 }
-// PSTG choisi pour un·e professeur·e qui n'est pas STG : alerte Siiprien.
-/** @param {string} codeType @param {{ Type_nomination?: any } | null | undefined} prof */
-export const pstgHorsListe = (codeType, prof) => codeType === 'PSTG' && norm(prof && prof.Type_nomination) !== 'stg';
+// PSTG choisi pour un·e professeur·e qui n'est ni stagiaire dans le fichier ni dans le suivi PSTG : alerte Siiprien.
+/** @param {string} codeType @param {{ Type_nomination?: any } | null | undefined} prof @param {OptionsType} [o] */
+export const pstgHorsListe = (codeType, prof, o = {}) => codeType === 'PSTG'
+  && !(o.codes || CODES_STAGIAIRES).includes(norm(prof && prof.Type_nomination)) && !estSuivi(o);
 
 // « CERT. CL N · Titulaire · échelon 7 » : ancienne forme, gardée pour les listes de choix de professeur·es.
 /** @param {{ Grade?: any, Statut?: any, Echelon?: any }} p */
@@ -211,6 +217,27 @@ export function contenuInitial(rubriques, v) {
 // Rubriques vides (à signaler avant de soumettre).
 /** @param {RubriqueFigee[]} structure @param {Record<string, any>} contenu */
 export const rubriquesVides = (structure, contenu) => structure.filter(r => r.imprimee && !String(contenu[r.code] || '').trim()).map(r => r.titre);
+// Changer le type d'un rapport en cours (2026-11-29) : nouvelle structure (rubriques du nouveau type), texte gardé pour
+// les rubriques communes, texte de départ pour les nouvelles rubriques vides. Une rubrique qui disparaît et dont le texte
+// a été rédigé (différent de son texte de départ) est signalée dans « perdues » : son texte reste dans Contenu (caché,
+// retrouvé si l'on revient au type précédent) ; un texte de départ jamais retouché est retiré.
+/** @param {{ Structure?: any, Contenu?: any }} r @param {Ligne[]} rubNouvelles rubriques du nouveau type, dans l'ordre
+ * @param {{ civilite?: any, nom?: any, prenom?: any }} v @param {Ligne[]} [toutes] toutes les rubriques (textes de départ)
+ * @returns {{ Structure: string, Contenu: string, perdues: string[] }} */
+export function changerType(r, rubNouvelles, v, toutes = []) {
+  const contenu = lireObjet(r.Contenu);
+  const codes = new Set(rubNouvelles.map(x => String(x.Code)));
+  const depart = (/** @type {string} */ code) => { const x = toutes.find(y => String(y.Code) === code); return x ? remplirChamps(x.Texte_depart || '', v) : ''; };
+  const perdues = [];
+  for (const x of lireStructure(r.Structure)) {
+    if (codes.has(x.code)) continue;
+    const t = String(contenu[x.code] || '').trim();
+    if (!t) { delete contenu[x.code]; continue; }
+    if (t === depart(x.code).trim()) delete contenu[x.code]; else perdues.push(x.titre);
+  }
+  for (const [k, t] of Object.entries(contenuInitial(rubNouvelles, v))) if (!String(contenu[k] || '').trim()) contenu[k] = t;
+  return { Structure: JSON.stringify(structureDe(rubNouvelles)), Contenu: JSON.stringify(contenu), perdues };
+}
 // Phrases proposées pour une rubrique : validées (ou les siennes), filtrées par compétence et par recherche.
 // o.niveaux : { compétence : rang du niveau positionné } — une phrase d'une compétence positionnée n'est proposée que
 // pour ce niveau (ou sans niveau) ; les compétences non positionnées gardent toutes leurs phrases.

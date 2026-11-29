@@ -124,6 +124,8 @@ export function htmlImpression(r, c, o = {}) {
   table.id td { border: 1px solid #000; padding: 1mm 2mm; vertical-align: top; }
   table.id td.titre { text-align: center; font-weight: 700; font-size: 14pt; text-transform: uppercase; border: 0; border-bottom: 1px solid #000; padding: 0 0 2mm; }
   .theme { text-align: right; font-weight: 700; margin: 2mm 0 4mm; }
+  .contexte { font-style: italic; white-space: pre-wrap; text-align: justify; margin: 2mm 0 0; }
+  .contexte .ed { font-style: italic; display: block; }
   h2 { font-size: 10pt; margin: 4mm 0 1mm; }
   .rub { margin-top: 3mm; }
   .ed { white-space: pre-wrap; text-align: justify; outline: 1px dashed #c9c9d1; outline-offset: 2px; border-radius: 2px; min-height: 1.4em; font-weight: normal; }
@@ -170,6 +172,8 @@ ${enteteUne}
     : `<td>${esc(c.titreCmi)} : ${esc(c.cmi)}</td><td>${esc(c.titreIpr)} : ${esc(c.ipr)}</td>`}</tr>
   <tr><td>Classe : ${esc(r.Classe)}</td><td>Effectif : ${esc(r.Effectif ?? '')}</td><td>Heure : ${esc(r.Heure)}</td></tr>
 </table>
+${ed ? `<div class="contexte"><span class="ed" ${o.editable ? 'contenteditable="plaintext-only" ' : ''}data-champ="Contexte" data-vide="contexte de la visite (facultatif : renouvellement, visite demandée…)">${esc(r.Contexte || '')}</span></div>`
+  : String(r.Contexte || '').trim() ? `<div class="contexte">${esc(String(r.Contexte).trim())}</div>` : ''}
 ${ed ? `<div class="theme"><span class="l">Thème :</span> <span class="ed" ${o.editable ? 'contenteditable="plaintext-only" ' : ''}data-champ="Theme" data-vide="thème de la séance">${esc(r.Theme || '')}</span></div>`
   : String(r.Theme || '').trim() ? `<div class="theme"><span class="l">Thème :</span> ${esc(r.Theme)}</div>` : ''}
 ${rubriques.map(x => `<div class="rub"${ap ? ` data-rub="${esc(x.code)}"` : ''}>${titreImprime(x) ? `<h2>${esc(x.titre)}</h2>` : ''}${bloc(x)}${ap ? '<div class="notes"></div>' : ''}</div>`).join('\n')}

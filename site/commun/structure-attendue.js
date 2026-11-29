@@ -1,6 +1,6 @@
 // Généré par « node scripts/schema.js doc » d'après installation/schema.json : ne pas modifier à la main.
 // Colonnes attendues par l'application (contrôle « structure à mettre à jour », commun/structure.js).
-export const VERSION_STRUCTURE = '4974366c';
+export const VERSION_STRUCTURE = 'c40e78ac';
 export const COLONNES = {
  "Personnes": [
   "Prenom",
@@ -112,6 +112,7 @@ export const COLONNES = {
   "Classe",
   "Effectif",
   "Theme",
+  "Contexte",
   "Contenu",
   "Structure",
   "Positionnement",

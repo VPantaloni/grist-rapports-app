@@ -5,7 +5,7 @@
 // À ADAPTER : préfixe des préférences personnelles (localStorage), propre à l'application, sans espace ni accent.
 export const PREFIXE = 'rapports';
 // Version datée de l'application, affichée discrètement sur le bandeau de l'accueil : à changer à chaque mise en ligne.
-export const VERSION_APP = '22/11/26';
+export const VERSION_APP = '29/11/26';
 
 // À ADAPTER : chiffrement de certains champs dans le navigateur (SPEC § 5.8, commun/chiffrement.js) ; null = aucun.
 // champs : { Table: { Colonne: 'texte' | 'nombre' | 'liste' } } ; codes : { Table: colonne du pseudonyme « C-0417 » }
@@ -16,7 +16,7 @@ export const VERSION_APP = '22/11/26';
 /** @type {import('./chiffrement.js').DeclarationChiffrement | null} */
 export const CHIFFREMENT = {
   champs: {
-    Rapports: { Contenu: 'texte', Commentaires: 'texte', Positionnement: 'texte', Signature_cmi: 'texte', Signature_ipr: 'texte' },
+    Rapports: { Contenu: 'texte', Contexte: 'texte', Commentaires: 'texte', Positionnement: 'texte', Signature_cmi: 'texte', Signature_ipr: 'texte' },
     Bilans_MD: { Positionnement: 'texte' },
     Retours_PSTG: { Positionnement: 'texte', Commentaire: 'texte' },
     EDT: { Nom: 'texte' },                 // noms des professeur·es dans les emplois du temps (APP § 11, 2026-11-10)

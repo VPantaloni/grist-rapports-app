@@ -212,6 +212,7 @@ garde l'histoire), tables de paramétrage (`Types_rapport`, `Rubriques`, `Phrase
 | `Classe` | Texte | Classe |
 | `Effectif` | Entier | Effectif |
 | `Theme` | Texte | Thème |
+| `Contexte` | Texte | une ou deux lignes facultatives (renouvellement, visite demandée par le chef d'établissement, retour de congé…) : imprimées en italique sous le cartouche, avant le thème — chiffré |
 | `Contenu` | Texte | JSON { code de rubrique : texte } — chiffré |
 | `Structure` | Texte | JSON des rubriques (titres, ordre, forme) figé à la création : un modèle modifié ne change pas les anciens rapports |
 | `Positionnement` | Texte | JSON { code compétence : { niveau, phrase } } (MD, PSTG) — chiffré, jamais imprimé dans le rapport |

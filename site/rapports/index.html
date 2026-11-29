@@ -96,6 +96,9 @@
   #note-q { margin: 6px 0; padding: 6px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); font-style: italic; max-height: 120px; overflow: auto; white-space: pre-wrap; }
   #note-c { width: 100%; }
   .legende { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 12px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; }
+  .bascule { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex: none; }
+  .bascule button { border: 0; border-radius: 0; padding: 3px 10px; font-size: 12px; background: transparent; }
+  .bascule button.actif { background: var(--accent); color: #fff; }
   .legende .c { border-left: 3px solid var(--warn); background: var(--warn-bg); padding: 0 6px; }
   .barre { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--border); padding: 8px 0; display: flex;
     gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
@@ -209,7 +212,7 @@ import { TABLE, STATUTS, typePropose, pstgHorsListe, statutAffiche, libelleStatu
   redigeParIpr, peutValiderSeul, descripteurs, rubriquesDuType, structureDe, lireStructure, lireObjet, lireListe, contenuInitial, remplirChamps, generaliserPhrase, competenceDuPassage, rubriquesVides, phrasesPour, inserer,
   rechercher, grouperRapports, peutCreer, peutRediger, peutSoumettre, peutRelire, peutTransmettre, peutSupprimer, estAdmin,
   ajouterHistorique, destinataires, remplirMail, lienMailto, tailleSignature, visiteAssociee, MAILS_RELECTURE, mailsRelecture, lienEchange,
-  lirePositionnement, positionner, grillePour, echellePour, couleurNiveau, rangsPositionnement, ongletParDefaut, lireRelecture, suggerer, commenter, trancher, traiter, appliquerSuggestions, bilanRelecture, peutRepondre, annoter, changerNote, occurrence, vueRelue,
+  changerType, lirePositionnement, positionner, grillePour, echellePour, couleurNiveau, rangsPositionnement, ongletParDefaut, lireRelecture, suggerer, commenter, trancher, traiter, appliquerSuggestions, bilanRelecture, peutRepondre, annoter, changerNote, occurrence, vueRelue,
   diffMots, peutImporter } from './logique.js';
 import { lireCollage, lireNomPrenom, lireEtab, lireDate, typeImporte, repartir, contenuImporte, trouverPersonne, candidatsProf, validerImport } from './import.js';
 import { htmlImpression, htmlPositionnement } from './impression.js';
@@ -225,6 +228,10 @@ let creation = null;     // { q, uai, prof, typeCode, date, heure, classe, effec
 let onglet = 'redaction';
 let enteteOuvert = pref.lire('Entete', '0') === '1';            // bandeau d'en-tête déplié
 let zoomApercu = Number(pref.lire('Zoom', '100')) || 100;        // zoom de l'aperçu (%)
+let correctionDirecte = pref.lire('Direct', '0') === '1';         // IA-IPR, rapport soumis : corriger le texte au lieu de suggérer
+let typeEnAttente = null;                                        // changement de type à confirmer : { id, code, perdues }
+const corrigesDirect = new Set();
+const typeGarde = new Set();                                     // rapports où l'on garde le type malgré l'alerte « stagiaire »                                // rapports déjà notés « corrections directes » (historique)
 let pleinEcran = false, scrollApercu = 0;                        // aperçu sur tout l'écran ; position de lecture gardée
 let rubriqueActive = '', competenceFiltre = '', champActif = null, tousNiveaux = false;
 let brouillon = null;    // saisie en cours du rapport affiché : { id, champs }, envoyée ≈ 1 s après la dernière frappe
@@ -347,11 +354,13 @@ function afficherCreation() {
           ${cmi.map(x => `<option value="${x.id}" ${x.id === c.auteur ? 'selected' : ''}>${esc(nomFiche(x))}${x.Fonction === 'IA-IPR' ? ' (IA-IPR)' : ''}</option>`).join('')}</select></label>` : ''}
         ${(personne(c.auteur || moiPers()) || {}).Fonction === 'IA-IPR' ? `<label class="champ"><span>IA-IPR</span><div>${esc(nomPers(c.auteur || moiPers()))} <span class="muted">(rédigé seul·e : pas de relecture)</span></div><input type="hidden" id="c-valideur" value="${c.auteur || moiPers()}"></label>` : `<label class="champ"><span>IA-IPR</span><select id="c-valideur"><option value="">—</option>
           ${ipr.map(x => `<option value="${x.id}" ${x.id === c.valideur ? 'selected' : ''}>${esc(nomFiche(x))}</option>`).join('')}</select></label>`}
+        <label class="champ large"><span>Contexte de la visite (facultatif)</span><textarea id="c-contexte" rows="2" ${colonneContexte === false ? 'disabled title="Colonne Rapports.Contexte absente : Installer → « Créer la structure »"' : ''}
+          placeholder="Ex. : renouvellement de stage ; visite demandée par le chef d'établissement ; retour d'un long congé…">${esc(c.contexte || '')}</textarea></label>
         <label class="champ large"><span>Thème de la séance</span><input type="text" id="c-theme" value="${esc(c.theme)}"></label>
       </div>
       ${!D.types.length ? '<div class="alerte ko">La table <strong>Types_rapport</strong> est vide (et sans doute aussi Rubriques et Phrases) : écran Installer → « Importer les données d\'exemple », qui ne remplit que les tables vides.</div>' : ''}
       ${D.types.length && !D.rubriques.length ? '<div class="alerte">La table <strong>Rubriques</strong> est vide : le rapport n\'aura aucune rubrique à rédiger.</div>' : ''}
-      ${pstgHorsListe(c.typeCode, p) ? '<div class="alerte">⚠ Pas dans la liste des stagiaires de Siiprien (type de nomination : '
+      ${pstgHorsListe(c.typeCode, p, optsType(p, isoVersGrist(c.date) || aujourdhuiGrist())) ? '<div class="alerte">⚠ Pas dans la liste des stagiaires de Siiprien (type de nomination : '
         + esc(p.Type_nomination || 'vide') + '). Le rapport PSTG sera marqué « hors liste ».</div>' : ''}
       <ul class="erreurs" id="c-erreurs"></ul>
       <div class="actions"><button id="c-creer" class="primary">Créer le rapport</button><button id="c-annuler">Annuler</button></div>`}`;
@@ -364,14 +373,14 @@ function afficherCreation() {
     $('fiche').querySelectorAll('[data-uai]').forEach(d => d.addEventListener('click', () => { c.uai = d.dataset.uai; c.q = ''; afficherCreation(); }));
     $('fiche').querySelectorAll('[data-prof]').forEach(d => d.addEventListener('click', () => {
       const x = D.profs.find(y => y.id === Number(d.dataset.prof));
-      c.prof = x.id; c.typeCode = typePropose(x);
+      c.prof = x.id; c.typeCode = typePropose(x, optsType(x, isoVersGrist(c.date) || aujourdhuiGrist()));
       afficherCreation();
     }));
     return;
   }
   const lire = () => {
     c.typeCode = $('c-type').value; c.date = $('c-date').value; c.heure = $('c-heure').value; c.classe = $('c-classe').value;
-    c.effectif = $('c-effectif').value; c.theme = $('c-theme').value; c.valideur = Number($('c-valideur').value) || 0;
+    c.effectif = $('c-effectif').value; c.theme = $('c-theme').value; c.contexte = $('c-contexte').value; c.valideur = Number($('c-valideur').value) || 0;
     if ($('c-auteur')) c.auteur = Number($('c-auteur').value) || 0;
   };
   $('c-type').addEventListener('change', () => { lire(); afficherCreation(); });
@@ -400,18 +409,20 @@ async function creer() {
   const datePosee = !!(vPlan && !vPlan.Date_prevue);
   const champs = {
     Type: t.id, Professeur: p.id, Prof_civilite: p.Civilite || '', Prof_nom: p.Nom || '', Prof_prenom: p.Prenom || '',
-    Prof_statut: statutDuProf(p, t.Code, isoVersGrist(c.date)), ...(colonneDiscipline ? { Discipline: disciplineDuProf(p) } : {}), Stagiaire_hors_liste: pstgHorsListe(t.Code, p), UAI: p.UAI || '', Etab_nom: etab.Nom || '',
+    Prof_statut: statutDuProf(p, t.Code, isoVersGrist(c.date)), ...(colonneDiscipline ? { Discipline: disciplineDuProf(p) } : {}), Stagiaire_hors_liste: pstgHorsListe(t.Code, p, optsType(p, isoVersGrist(c.date))), UAI: p.UAI || '', Etab_nom: etab.Nom || '',
     Etab_commune: etab.Commune || '', Date_visite: isoVersGrist(c.date), Heure: c.heure.trim(), Classe: c.classe.trim(),
-    Effectif: c.effectif.trim() ? Number(c.effectif) : null, Theme: c.theme.trim(),
+    Effectif: c.effectif.trim() ? Number(c.effectif) : null, Theme: c.theme.trim(), ...(colonneContexte === true && String(c.contexte || '').trim() ? { Contexte: c.contexte.trim() } : {}),
     Contenu: JSON.stringify(contenuInitial(rub, { civilite: p.Civilite, nom: p.Nom, prenom: p.Prenom })),
     Structure: JSON.stringify(structureDe(rub)), Positionnement: '', Commentaires: '', Statut: 'Brouillon',
     Auteur: auteur, Valideur: (personne(auteur) || {}).Fonction === 'IA-IPR' ? auteur : c.valideur || 0,
-    Historique: ajouterHistorique('[]', initialesMoi() || (moi && moi.Email) || '', 'créé' + (pstgHorsListe(t.Code, p) ? ' ; PSTG hors liste' : '') + (datePosee ? ' ; date calée au plan' : '')),
+    Historique: ajouterHistorique('[]', initialesMoi() || (moi && moi.Email) || '', 'créé' + (pstgHorsListe(t.Code, p, optsType(p, isoVersGrist(c.date))) ? ' ; PSTG hors liste' : '') + (datePosee ? ' ; date calée au plan' : '')),
   };
   const res = await ecrireRapport([['AddRecord', TABLE, null, champs]], 'Rapport créé');
   if (!res) return;
   const id = res.retValues && res.retValues[0];
   const v = id ? vPlan : null;
+  // Colonne Contexte inconnue (premier rapport du document) : écrite à part, pour ne pas faire échouer la création.
+  if (id && colonneContexte === null && String(c.contexte || '').trim()) await ecrireRapport([['UpdateRecord', TABLE, id, { Contexte: c.contexte.trim() }]]);
   if (v) await ecrire([['UpdateRecord', 'Visites', v.id, { Rapport: id, ...(datePosee ? { Date_prevue: champs.Date_visite } : {}) }]], 'Visite du plan reliée');
   creation = null; onglet = id ? ongletDe(id) : 'redaction';
   if (id) { choisir(id); replier(true); }
@@ -540,11 +551,15 @@ function legendeRelecture(b, relit, repond) {
 }
 // --- Statut et discipline du cartouche (APP § 11, 2026-11-15) ---
 let colonneDiscipline = false;   // colonne Rapports.Discipline présente (document à jour)
+let colonneContexte = null;      // colonne Rapports.Contexte présente (2026-11-29) ; null = inconnu (aucun rapport lisible)
 // Fiche du suivi PSTG (stagiaire de l'année du rapport, non écarté·e) : corps, quotité, situation.
 function stagiaireDuProf(p, codeType, date) {
   const s = stagiaireDe(D.stagiaires, p, anneeScolaire(date));
   return s && (codeType === 'PSTG' || !/cart/i.test(String(s.Suivi || ''))) ? s : null;
 }
+// Options du type proposé et de l'alerte « PSTG hors liste » : codes stagiaires des paramètres, fiche du suivi PSTG.
+const optsType = (p, date) => ({ codes: String(D.params.codes_stagiaires || 'STG ; STR ; AIS').split(/[;,\s]+/).map(x => norm(x)).filter(Boolean),
+  stagiaire: p ? stagiaireDe(D.stagiaires, p, anneeScolaire(date)) : null });
 const statutDuProf = (p, codeType, date) => libelleStatut(p, stagiaireDuProf(p, codeType, date));
 const disciplineDuProf = p => p.Discipline_courte || disciplineCourte(p.Discipline) || '';
 // Rapport pas encore validé dont le statut est à l'ancienne forme (ou vide) : recalculé d'après les fiches, et discipline
@@ -562,6 +577,70 @@ function majCartouche(r) {
   return maj;
 }
 const statutImprime = r => remettreEnForme(r.Prof_statut, r.Prof_civilite);
+
+// --- Relecture : suggestions ou correction directe (IA-IPR, rapport soumis d'un·e CMi ; 2026-11-29) ---
+function modeRelecture(r) {
+  const relPossible = !redigeParIpr(r, D.personnes) && peutRelire(droits, moi, r) && !masque();
+  const direct = relPossible && correctionDirecte;
+  return { relPossible, direct, relit: relPossible && !direct };
+}
+const basculeRelecture = direct => `<span class="bascule" role="group" aria-label="Mode de relecture">
+  <button data-direct="0" class="${direct ? '' : 'actif'}" title="Vos modifications restent des suggestions, que le ou la CMi accepte ou refuse">Suggérer</button><button data-direct="1"
+    class="${direct ? 'actif' : ''}" title="Corriger une coquille : vos modifications remplacent le texte (notées dans l'historique)">Corriger directement</button></span>`;
+// Première correction directe d'un rapport (dans la session) : notée une fois dans l'historique.
+function noteDirecte(r) {
+  if (corrigesDirect.has(r.id)) return {};
+  corrigesDirect.add(r.id);
+  r.Historique = ajouterHistorique(r.Historique, initialesMoi() || (moi && moi.Email) || '', 'corrections directes de l\'IA-IPR');
+  return { Historique: r.Historique };
+}
+
+// --- Type du rapport : changement en cours de rédaction (2026-11-29) ---
+const profDuRapport = r => (r.Professeur ? D.profs.find(x => x.id === r.Professeur) : null);
+function alerteType(r, t, redige) {
+  if (!redige) return '';
+  if (typeEnAttente && typeEnAttente.id === r.id) {
+    const n = D.types.find(x => x.Code === typeEnAttente.code) || {};
+    return `<div class="alerte">Passer au type <strong>${esc(n.Libelle || n.Code || '')}</strong> : ${typeEnAttente.perdues.length > 1 ? 'les rubriques' : 'la rubrique'}
+      <strong>${esc(typeEnAttente.perdues.join(', '))}</strong> ${typeEnAttente.perdues.length > 1 ? 'n\'existent' : 'n\'existe'} pas dans ce type : ${typeEnAttente.perdues.length > 1 ? 'leur' : 'son'} texte ne sera plus affiché
+      (il est gardé et revient si vous reprenez le type actuel).
+      <div class="actions"><button id="type-ok" class="primary">Changer quand même</button><button id="type-non">Annuler</button></div></div>`;
+  }
+  const p = profDuRapport(r);
+  if (p && !typeGarde.has(r.id) && t.Code !== 'PSTG' && t.Code !== 'MD' && typePropose(p, optsType(p, r.Date_visite)) === 'PSTG' && D.types.some(x => x.Code === 'PSTG'))
+    return `<div class="alerte">Ce·tte professeur·e est stagiaire (fichier académique ou suivi PSTG) : rapport de type PSTG, avec le positionnement et le bilan par compétences ?
+      <button data-passer-type="PSTG" class="primary">Passer en PSTG</button> <button data-garder-type>Garder ${esc(t.Libelle || t.Code || '')}</button></div>`;
+  return '';
+}
+function demanderType(r, code) {
+  const n = D.types.find(x => x.Code === code), t = typeDe(r);
+  if (!n || n.id === t.id) return;
+  const v = { civilite: r.Prof_civilite, nom: r.Prof_nom, prenom: r.Prof_prenom };
+  const { perdues } = changerType(r, rubriquesDuType(D.rubriques, n.id), v, D.rubriques);
+  if (perdues.length) { typeEnAttente = { id: r.id, code, perdues }; enteteOuvert = true; afficherFiche(); return; }
+  appliquerType(r, code);
+}
+async function appliquerType(r, code) {
+  typeEnAttente = null;
+  await envoyer();
+  const x = rapportSel() || r, n = D.types.find(y => y.Code === code), ancien = typeDe(x);
+  if (!n) return;
+  const v = { civilite: x.Prof_civilite, nom: x.Prof_nom, prenom: x.Prof_prenom };
+  const c = changerType(x, rubriquesDuType(D.rubriques, n.id), v, D.rubriques);
+  const champs = { Type: n.id, Structure: c.Structure, Contenu: c.Contenu,
+    Historique: ajouterHistorique(x.Historique, initialesMoi() || (moi && moi.Email) || '', `type changé : ${ancien.Code || '?'} → ${n.Code}`) };
+  const p = profDuRapport(x);
+  if (p) {
+    const pc = { ...p, Civilite: p.Civilite || x.Prof_civilite };
+    champs.Stagiaire_hors_liste = pstgHorsListe(n.Code, p, optsType(p, x.Date_visite));
+    // Statut du cartouche : recalculé s'il n'a pas été retouché à la main (le stagiaire n'est décrit qu'en PSTG).
+    if (!['Validé', 'Transmis'].includes(x.Statut) && (!String(x.Prof_statut || '').trim() || x.Prof_statut === statutDuProf(pc, ancien.Code, x.Date_visite)))
+      champs.Prof_statut = statutDuProf(pc, n.Code, x.Date_visite);
+  } else if (n.Code !== 'PSTG') champs.Stagiaire_hors_liste = false;
+  if (!(await ecrireRapport([['UpdateRecord', TABLE, x.id, champs]], `Type du rapport : ${n.Libelle || n.Code}`))) return;
+  onglet = n.Positionnement ? 'md' : 'redaction';
+  afficherFiche();
+}
 
 function afficherFiche() {
   if (importation) return afficherImport();
@@ -582,7 +661,7 @@ function afficherFiche() {
   const majC = redige ? majCartouche(r) : {};
   if (Object.keys(majC).length) { Object.assign(r, majC); noter(r.id, majC); }
   const parIpr = redigeParIpr(r, D.personnes);
-  const relit = !parIpr && peutRelire(droits, moi, r) && !masque();
+  const { relit, direct, relPossible } = modeRelecture(r);
   const structure = lireStructure(r.Structure);
   const contenu = lireObjet(r.Contenu), rel = lireRelecture(r.Commentaires), bilanRel = bilanRelecture(r.Commentaires);
   const repond = !parIpr && peutRepondre(droits, moi, r) && !masque();
@@ -598,16 +677,22 @@ function afficherFiche() {
     </div>
     ${masque() ? `<div class="alerte">${esc(TIP_MASQUE)}.</div>` : ''}
     ${r.Stagiaire_hors_liste ? '<div class="alerte">⚠ PSTG hors liste : pas dans la liste des stagiaires de Siiprien.</div>' : ''}
+    ${alerteType(r, t, redige)}
     ${r.Statut === 'À reprendre' ? '<div class="alerte">Rapport renvoyé : voir les suggestions et commentaires de l\'IA-IPR sous les rubriques.</div>' : ''}
     <details class="bloc entete-bloc" ${enteteOuvert ? 'open' : ''}><summary><strong>En-tête</strong><span class="resume">${esc([statutImprime(r), r.UAI,
       parIpr ? '' : nomPers(r.Auteur), nomPers(r.Valideur), dateFr(r.Date_visite), r.Heure, r.Classe, r.Effectif ? `${r.Effectif} élèves` : '', r.Theme]
       .filter(Boolean).join(' · '))}</span></summary><div class="grille">
+      <label class="champ" style="grid-column: span 2"><span>Type de rapport</span>${redige && D.types.length ? `<select data-type title="Changer le type : les rubriques suivent le nouveau type (le texte des rubriques communes est gardé)">${D.types.map(x => `<option value="${esc(x.Code)}" ${x.id === t.id ? 'selected' : ''}>${esc(x.Libelle || x.Code)}</option>`).join('')}</select>`
+        : `<div>${esc(t.Libelle || t.Code || '')}</div>`}</label>
       <div class="large">${ch('Prof_statut', 'Statut (imprimé dans le cartouche ; proposé d\'après les fiches, modifiable)', statutImprime(r))}</div>
       <label class="champ"><span>UAI</span><div>${esc(r.UAI)}</div></label>
       ${parIpr ? '' : `<label class="champ"><span>CMi</span><div>${esc(nomPers(r.Auteur)) || '—'}</div></label>`}
       <label class="champ"><span>IA-IPR</span><div>${esc(nomPers(r.Valideur)) || '—'}</div></label>
       <label class="champ"><span>Date de la visite</span>${redige ? `<input type="date" data-champ="Date_visite" value="${esc(dateIso(r.Date_visite))}">` : `<div>${esc(dateFr(r.Date_visite))}</div>`}</label>
       ${ch('Heure', 'Heure', r.Heure)}${ch('Classe', 'Classe', r.Classe)}${ch('Effectif', 'Effectif', r.Effectif, 'inputmode="numeric"')}
+      ${colonneContexte === false ? '' : `<label class="champ large"><span>Contexte de la visite (facultatif ; imprimé en italique sous le cartouche)</span>${redige
+        ? `<textarea data-champ="Contexte" rows="2" placeholder="Ex. : renouvellement de stage ; visite demandée par le chef d'établissement ; retour d'un long congé…">${esc(r.Contexte || '')}</textarea>`
+        : `<div>${esc(r.Contexte || '') || '<span class="muted">—</span>'}</div>`}</label>`}
       <div class="large">${ch('Theme', 'Thème de la séance', r.Theme)}</div>
     </div></details>
     <div class="onglets">
@@ -617,13 +702,15 @@ function afficherFiche() {
       <button data-onglet="historique" class="${onglet === 'historique' ? 'actif' : ''}">Historique</button>
     </div>
     <div id="corps">${onglet === 'apercu' ? `<div class="cadre-apercu ${pleinEcran ? 'plein' : ''}"><div class="apercu-outils">
-        <span class="aide">${relit ? 'Relecture : vos modifications restent des <ins>suggestions</ins> ; sélectionnez un passage pour le <strong>commenter</strong>.'
+        ${relPossible ? basculeRelecture(direct) : ''}<span class="aide">${direct ? 'Correction directe : cliquez dans un paragraphe, vos modifications remplacent le texte.' : relit ? 'Relecture : vos modifications restent des <ins>suggestions</ins> ; sélectionnez un passage pour le <strong>commenter</strong>.'
           : redige ? 'Cliquez dans un paragraphe pour le corriger (enregistré, repris dans Rédaction).' : repond ? 'Rapport en relecture.' : 'Lecture seule.'}${repond
           ? ' Sous chaque rubrique : acceptez ou refusez les suggestions, marquez les commentaires traités ; cliquez sur un passage surligné pour voir son commentaire.' : ''}</span>
         <label>Zoom <select id="zoom">${[70, 85, 100, 115, 130].map(z => `<option value="${z}" ${z === zoomApercu ? 'selected' : ''}>${z} %</option>`).join('')}</select></label>
         <button id="plein" title="${pleinEcran ? 'Revenir à la fiche (Échap)' : 'Aperçu sur tout l\'écran'}">${pleinEcran ? '✕ Quitter le plein écran' : '⛶ Plein écran'}</button></div>
       <iframe id="apercu" aria-label="Aperçu du rapport"></iframe></div>`
-      : onglet === 'md' ? corpsPositionnement(r, t, redige) : onglet === 'historique' ? corpsHistorique(r) : `${legendeRelecture(bilanRel, relit, repond)}${structure.map(x => { const n = rel[x.code] || { c: '' }; return `
+      : onglet === 'md' ? corpsPositionnement(r, t, redige) : onglet === 'historique' ? corpsHistorique(r) : `${relPossible ? `<div class="legende">${basculeRelecture(direct)}<span class="muted">${direct
+      ? 'Correction directe : vos modifications <strong>remplacent</strong> le texte du ou de la CMi (vos suggestions en attente y sont reprises) ; notées dans l\'historique.'
+      : 'Suggestions : le ou la CMi les accepte ou les refuse ; elles s\'appliquent si vous validez.'}</span></div>` : ''}${direct ? '' : legendeRelecture(bilanRel, relit, repond)}${structure.map(x => { const n = rel[x.code] || { c: '' }; return `
       <div class="rubrique" data-rubrique="${esc(x.code)}">
         <h3>${esc(x.titre)} ${x.forme === 'Puces' ? '<span class="forme">(une ligne = une puce)</span>' : ''}${x.imprimee === false ? '<span class="forme">(non imprimée)</span>' : ''}</h3>
         ${consigne(x.code) && (redige || relit) ? `<details class="consigne"><summary>Consigne</summary><p>${esc(consigne(x.code))}</p></details>` : ''}
@@ -631,10 +718,10 @@ function afficherFiche() {
           <div class="outils-rel"><button data-commenter="${esc(x.code)}" title="Sélectionner un passage dans le cadre ci-dessus, puis cliquer ici">💬 Commenter la sélection</button></div>
           <div class="suggestion" data-diff="${esc(x.code)}" ${typeof n.s === 'string' ? '' : 'hidden'}><div class="titre">Votre suggestion</div><div class="diff">${typeof n.s === 'string' ? htmlDiff(contenu[x.code] || '', n.s) : ''}</div></div>
           <div class="commentaire">Commentaire de relecture<textarea data-comm="${esc(x.code)}" placeholder="Visible du ou de la CMi">${esc(n.c || '')}</textarea></div>`
-        : `${redige ? `<textarea data-texte="${esc(x.code)}" rows="5">${esc(contenu[x.code] || '')}</textarea>
+        : `${redige ? `<textarea data-texte="${esc(x.code)}" rows="5">${esc(direct && typeof n.s === 'string' ? n.s : contenu[x.code] || '')}</textarea>
           ${peutAjouterPhrase() ? `<div class="outils-rel"><button data-maphrase="${esc(x.code)}" title="Sélectionner un passage (ou placer le curseur sur une ligne), puis cliquer : il rejoint votre bibliothèque de phrases types">＋ Mes phrases</button></div>` : ''}`
           : `<div class="lu">${esc(contenu[x.code] || '') || '<span class="muted">—</span>'}</div>`}
-        ${typeof n.s === 'string' ? `<div class="suggestion"><div class="titre">Suggestion de l'IA-IPR${repond ? ` <button data-trancher="${esc(x.code)}" data-ok="1" class="primary">Accepter</button><button data-trancher="${esc(x.code)}" data-ok="0">Refuser</button>` : ''}</div>
+        ${typeof n.s === 'string' && !direct ? `<div class="suggestion"><div class="titre">Suggestion de l'IA-IPR${repond ? ` <button data-trancher="${esc(x.code)}" data-ok="1" class="primary">Accepter</button><button data-trancher="${esc(x.code)}" data-ok="0">Refuser</button>` : ''}</div>
           <div class="diff">${htmlDiff(contenu[x.code] || '', n.s)}</div></div>` : ''}
         ${n.c ? `<div class="commentaire ${n.ok ? 'traite' : ''}"><div class="titre">${n.ok ? '✓ Commentaire traité' : 'Commentaire de l\'IA-IPR'}${repond ? ` <button data-traiter="${esc(x.code)}" data-ok="${n.ok ? '0' : '1'}">${n.ok ? 'À reprendre' : 'Marquer traité'}</button>` : ''}</div>${esc(n.c)}</div>` : ''}`}
         ${(n.n || []).length ? `<div class="notes-red">${htmlNotes(r, x.code, { relit, repond, perdues: vueRelue(contenu[x.code] || '', n.s, n.n).perdues })}</div>` : ''}
@@ -814,7 +901,7 @@ function brancherApercu(r) {
   if (!f) return;
   const parIpr = redigeParIpr(r, D.personnes);
   const redige = peutRediger(droits, moi, r) && !masque();
-  const relit = !parIpr && peutRelire(droits, moi, r) && !masque();
+  const { relit, direct } = modeRelecture(r);
   const repond = !parIpr && peutRepondre(droits, moi, r) && !masque();
   f.addEventListener('load', () => {
     const doc = f.contentDocument, win = f.contentWindow;
@@ -822,20 +909,19 @@ function brancherApercu(r) {
     doc.documentElement.style.zoom = String(zoomApercu / 100);
     const texte = code => lireObjet(r.Contenu)[code] || '';
     const sugg = code => { const n = lireRelecture(r.Commentaires)[code]; return n && typeof n.s === 'string' ? n.s : undefined; };
-    const mode = code => relit ? 'ipr' : redige && sugg(code) === undefined ? 'redige' : 'lecture';
-    const affiche = code => mode(code) === 'ipr' ? sugg(code) ?? texte(code) : texte(code);
+    const mode = code => relit ? 'ipr' : redige && (direct || sugg(code) === undefined) ? 'redige' : 'lecture';
+    const affiche = code => mode(code) === 'ipr' || direct ? sugg(code) ?? texte(code) : texte(code);
     const rendre = code => {
       const bloc = doc.querySelector(`[data-rub="${CSS.escape(code)}"]`);
       if (!bloc) return;
       const el = bloc.querySelector('[data-texte]'), n = lireRelecture(r.Commentaires)[code] || { c: '' };
-      const v = vueRelue(texte(code), n.s, n.n || []);
+      const v = direct ? vueRelue(affiche(code), undefined, n.n || []) : vueRelue(texte(code), n.s, n.n || []);
       el.innerHTML = v.html;
       if (mode(code) === 'lecture') el.removeAttribute('contenteditable'); else el.setAttribute('contenteditable', 'plaintext-only');
       bloc.querySelector('.notes').innerHTML = htmlNotes(r, code, { apercu: true, relit, repond, perdues: v.perdues });
     };
     doc.querySelectorAll('[data-rub]').forEach(b => rendre(b.dataset.rub));
-    const theme = doc.querySelector('[data-champ]');
-    if (theme && redige) theme.setAttribute('contenteditable', 'plaintext-only');
+    if (redige) doc.querySelectorAll('[data-champ]').forEach(el => el.setAttribute('contenteditable', 'plaintext-only'));
     win.scrollTo(0, scrollApercu);
     win.addEventListener('scroll', () => { scrollApercu = win.scrollY; });
     doc.addEventListener('focusin', e => {
@@ -854,6 +940,12 @@ function brancherApercu(r) {
       if (mode(code) === 'ipr') { r.Commentaires = suggerer(r.Commentaires, code, t, texte(code)); noter(r.id, { Commentaires: r.Commentaires, Valideur: moiPers() || r.Valideur }); return; }
       const o = lireObjet(r.Contenu); o[code] = t;
       r.Contenu = JSON.stringify(o);
+      if (direct) {   // correction directe : la suggestion de cette rubrique est reprise dans le texte
+        const avecSugg = sugg(code) !== undefined;
+        if (avecSugg) r.Commentaires = suggerer(r.Commentaires, code, t, t);
+        noter(r.id, { Contenu: r.Contenu, ...(avecSugg ? { Commentaires: r.Commentaires, Valideur: moiPers() || r.Valideur } : {}), ...noteDirecte(r) });
+        return;
+      }
       noter(r.id, { Contenu: r.Contenu });
     });
     doc.addEventListener('focusout', e => {
@@ -921,9 +1013,26 @@ function brancherFiche(r) {
     if (c === 'Effectif') { if (v.trim() && !/^\d+$/.test(v.trim())) return; v = v.trim() ? Number(v) : null; }
     noter(r.id, { [c]: v });
   }));
+  fiche.querySelectorAll('[data-direct]').forEach(b => b.addEventListener('click', async () => {
+    await envoyer(); correctionDirecte = b.dataset.direct === '1'; pref.ecrire('Direct', correctionDirecte ? '1' : '0'); afficherFiche();
+  }));
+  const selType = fiche.querySelector('[data-type]');
+  if (selType) selType.addEventListener('change', () => demanderType(r, selType.value));
+  fiche.querySelectorAll('[data-garder-type]').forEach(b => b.addEventListener('click', () => { typeGarde.add(r.id); afficherFiche(); }));
+  fiche.querySelectorAll('[data-passer-type]').forEach(b => b.addEventListener('click', () => demanderType(r, b.dataset.passerType)));
+  if ($('type-ok')) $('type-ok').addEventListener('click', () => appliquerType(r, typeEnAttente.code));
+  if ($('type-non')) $('type-non').addEventListener('click', () => { typeEnAttente = null; afficherFiche(); });
   const textes = () => { const o = lireObjet(r.Contenu); fiche.querySelectorAll('[data-texte]').forEach(t => { o[t.dataset.texte] = t.value; }); return o; };
   fiche.querySelectorAll('[data-texte]').forEach(t => {
-    t.addEventListener('input', () => noter(r.id, { Contenu: JSON.stringify(textes()) }));
+    t.addEventListener('input', () => {
+      const o = textes();
+      if (!modeRelecture(r).direct) return noter(r.id, { Contenu: JSON.stringify(o) });
+      // Correction directe : les suggestions en attente, montrées dans les cadres, sont reprises dans le texte.
+      r.Contenu = JSON.stringify(o);
+      const rel = lireRelecture(r.Commentaires), codes = Object.keys(o).filter(k => rel[k] && typeof rel[k].s === 'string');
+      for (const k of codes) r.Commentaires = suggerer(r.Commentaires, k, o[k], o[k]);
+      noter(r.id, { Contenu: r.Contenu, ...(codes.length ? { Commentaires: r.Commentaires, Valideur: moiPers() || r.Valideur } : {}), ...noteDirecte(r) });
+    });
     t.addEventListener('focus', () => { champActif = t; if (rubriqueActive !== t.dataset.texte) { rubriqueActive = t.dataset.texte; competenceFiltre = ''; afficherPhrases(); } });
   });
   fiche.querySelectorAll('[data-comm]').forEach(t => t.addEventListener('input', () => {
@@ -1227,7 +1336,8 @@ const charger = sansChevauchement(async () => {
   D.profs = T.Professeurs.lignes || []; D.etabs = T.Etablissements.lignes || []; D.competences = T.Competences_MD.lignes || [];
   D.signatures = T.Signatures.lignes || []; D.visites = T.Visites.lignes || [];
   D.stagiaires = T.Stagiaires.erreur ? [] : T.Stagiaires.lignes || [];   // fiches du suivi PSTG (statut des stagiaires)
-  colonneDiscipline = (T.Rapports.lignes || []).length ? 'Discipline' in T.Rapports.lignes[0] : colonneDiscipline;   // Visites : table du plan (absente = aucune)
+  colonneDiscipline = (T.Rapports.lignes || []).length ? 'Discipline' in T.Rapports.lignes[0] : colonneDiscipline;
+  colonneContexte = (T.Rapports.lignes || []).length ? 'Contexte' in T.Rapports.lignes[0] : null;
   D.params = Object.fromEntries((T.Parametres.lignes || []).map(p => [String(p.Cle || ''), String(p.Valeur ?? '')]));
   moi = identifierMoi(T.Utilisateurs.lignes).moi;
   bienvenue('rapports', profilDe(moi));
@@ -1256,7 +1366,7 @@ async function traiterDemande(d) {
   const prof = D.profs.find(x => x.id === v.Professeur);
   const a = personne(v.CMi) || personne(moiPers());
   creation = { q: prof ? '' : [v.Prof_nom, v.Prof_prenom].filter(Boolean).join(' '), uai: prof ? '' : v.UAI || '', prof: prof ? prof.id : 0,
-    typeCode: typePropose(prof), date: dateIso(v.Date_prevue) || new Date().toISOString().slice(0, 10), heure: '', classe: '', effectif: '',
+    typeCode: typePropose(prof, optsType(prof, v.Date_prevue || aujourdhuiGrist())), date: dateIso(v.Date_prevue) || new Date().toISOString().slice(0, 10), heure: '', classe: '', effectif: '',
     theme: '', valideur: (a && (a.Fonction === 'IA-IPR' ? a.id : a.Referent)) || 0, auteur: a ? a.id : 0, visite: v.id };
   afficherFiche();
 }

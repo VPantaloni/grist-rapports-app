@@ -640,6 +640,12 @@
           "type": "Text"
         },
         {
+          "id": "Contexte",
+          "libelle": "Contexte",
+          "type": "Text",
+          "role": "une ou deux lignes facultatives (renouvellement, visite demandée par le chef d'établissement, retour de congé…) : imprimées en italique sous le cartouche, avant le thème — chiffré"
+        },
+        {
           "id": "Contenu",
           "libelle": "Contenu",
           "type": "Text",
