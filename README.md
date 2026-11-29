@@ -220,6 +220,7 @@ garde l'histoire), tables de paramétrage (`Types_rapport`, `Rubriques`, `Phrase
 | `Statut` | Choix | Statut |
 | `Auteur` | Référence → Personnes | portée « Limité » des CMi |
 | `Valideur` | Référence → Personnes | référent·e de l'auteur·e par défaut |
+| `Relecteurs` | Liste de références → Personnes | rapport rédigé par un·e IA-IPR : collègues IA-IPR invité·es à le relire (suggestions et commentaires seulement, jamais de modification directe) |
 | `Signature_cmi` | Texte | image (data URL) posée par le ou la CMi — chiffrée |
 | `Signature_ipr` | Texte | image (data URL) posée par l'IA-IPR — chiffrée |
 | `Signe_cmi_le` | Date | Signé CMi le |

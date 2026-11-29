@@ -98,6 +98,7 @@
   #note-q { margin: 6px 0; padding: 6px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); font-style: italic; max-height: 120px; overflow: auto; white-space: pre-wrap; }
   #note-c { width: 100%; }
   .legende { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 12px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; }
+  .relecteurs summary { cursor: pointer; font-size: 13px; } .liste-relecteurs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 13px; }
   .bascule { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex: none; }
   .bascule button { border: 0; border-radius: 0; padding: 3px 10px; font-size: 12px; background: transparent; }
   .bascule button.actif { background: var(--accent); color: #fff; }
@@ -233,7 +234,7 @@ import { CHIFFREMENT } from '../commun/config.js';
 import { TABLE_CHIFFREMENT, ligneChiffrementValide, lignesLisibles, tableChiffree, chiffrerActions, cleAuDemarrage, suivreCle } from '../commun/chiffrement.js';
 import { TABLE, STATUTS, civilite, typePropose, pstgHorsListe, statutAffiche, libelleStatut, ancienneForme, remettreEnForme, stagiaireDe,
   enteteDiscipline, disciplineCartouche, anneeScolaire, dateFr, dateIso, isoVersGrist, aujourdhuiGrist, nomFichierPdf,
-  redigeParIpr, peutValiderSeul, descripteurs, rubriquesDuType, structureDe, lireStructure, lireObjet, lireListe, contenuInitial, migrerMarkdown, remplirChamps, generaliserPhrase, competenceDuPassage, rubriquesVides, phrasesPour, inserer,
+  redigeParIpr, rapportIprDAutrui, estRelecteurInvite, peutValiderSeul, descripteurs, rubriquesDuType, structureDe, lireStructure, lireObjet, lireListe, contenuInitial, migrerMarkdown, remplirChamps, generaliserPhrase, competenceDuPassage, rubriquesVides, phrasesPour, inserer,
   rechercher, grouperRapports, peutCreer, peutRediger, peutSoumettre, peutRelire, peutTransmettre, peutSupprimer, estAdmin,
   ajouterHistorique, destinataires, remplirMail, lienMailto, tailleSignature, visiteAssociee, MAILS_RELECTURE, mailsRelecture, lienEchange,
   changerType, lirePositionnement, positionner, grillePour, echellePour, couleurNiveau, rangsPositionnement, ongletParDefaut, lireRelecture, suggerer, commenter, trancher, traiter, appliquerSuggestions, bilanRelecture, peutRepondre, annoter, changerNote, occurrence, vueRelue,
@@ -577,12 +578,12 @@ async function enregistrerImport() {
 function htmlDiff(a, b) {
   return diffMots(a, b).map(x => x.t === '=' ? esc(x.x) : x.t === '+' ? `<ins>${esc(x.x)}</ins>` : `<del>${esc(x.x)}</del>`).join('');
 }
-function legendeRelecture(b, relit, repond) {
+function legendeRelecture(b, relit, repond, invite = false) {
   if (!relit && !b.suggestions && !b.commentaires && !b.traites) return '';
   const etat = [b.suggestions ? `${b.suggestions} suggestion${b.suggestions > 1 ? 's' : ''} en attente` : '',
     b.commentaires ? `${b.commentaires} commentaire${b.commentaires > 1 ? 's' : ''} à traiter` : '', b.traites ? `${b.traites} traité${b.traites > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
   return `<div class="legende"><strong>Relecture</strong><ins>texte ajouté</ins><del>texte retiré</del><span class="c">commentaire</span>
-    <span class="muted">${esc(etat || 'aucune suggestion pour l\'instant')}${relit ? ' — vos modifications restent des suggestions ; elles s\'appliquent si vous validez' : repond && b.suggestions ? ' — accepter ou refuser chaque suggestion' : ''}</span></div>`;
+    <span class="muted">${esc(etat || 'aucune suggestion pour l\'instant')}${relit ? (invite ? ' — vos modifications restent des suggestions, que l\'auteur·e accepte ou refuse' : ' — vos modifications restent des suggestions ; elles s\'appliquent si vous validez') : repond && b.suggestions ? ' — accepter ou refuser chaque suggestion' : ''}</span></div>`;
 }
 // --- Statut et discipline du cartouche (APP § 11, 2026-11-15) ---
 let colonneDiscipline = false;   // colonne Rapports.Discipline présente (document à jour)
@@ -617,8 +618,16 @@ const statutImprime = r => remettreEnForme(r.Prof_statut, r.Prof_civilite);
 function modeRelecture(r) {
   const relPossible = !redigeParIpr(r, D.personnes) && peutRelire(droits, moi, r) && !masque();
   const direct = relPossible && correctionDirecte;
-  return { relPossible, direct, relit: relPossible && !direct };
+  // Rapport d'un·e collègue IA-IPR qui m'a invité·e à le relire : suggestions et commentaires seulement.
+  const invite = !masque() && estRelecteurInvite(r, moi);
+  return { relPossible, direct, invite, relit: (relPossible && !direct) || invite };
 }
+// Rédiger : droits de la table, sauf le rapport d'un·e collègue IA-IPR (lecture seule, relecture sur invitation).
+const redigeable = r => peutRediger(droits, moi, r) && !rapportIprDAutrui(r, moi) && !masque();
+// Répondre aux suggestions : le ou la CMi auteur·e (rapport soumis ou à reprendre), ou l'IA-IPR auteur·e de son rapport.
+const repondIci = r => !masque() && (redigeParIpr(r, D.personnes) ? r.Auteur === moiPers() && redigeable(r) : peutRepondre(droits, moi, r));
+// Écriture de relecture : l'IA-IPR qui relit un rapport de CMi en devient valideur·e ; pas sur un rapport d'IA-IPR.
+const valideurRel = r => (redigeParIpr(r, D.personnes) ? {} : { Valideur: moiPers() || r.Valideur });
 const basculeRelecture = direct => `<span class="bascule" role="group" aria-label="Mode de relecture">
   <button data-direct="0" class="${direct ? '' : 'actif'}" title="Vos modifications restent des suggestions, que le ou la CMi accepte ou refuse">Suggérer</button><button data-direct="1"
     class="${direct ? 'actif' : ''}" title="Corriger une coquille : vos modifications remplacent le texte (notées dans l'historique)">Corriger directement</button></span>`;
@@ -631,6 +640,28 @@ function noteDirecte(r, action = 'corrections directes de l\'IA-IPR') {
 }
 // Rapport déjà validé, retouché (mise en forme) : noté une fois dans l'historique.
 const noteRetouche = r => (r.Statut === 'Validé' ? noteDirecte(r, 'retouché après validation') : {});
+
+// --- Relecture d'un rapport d'IA-IPR par des collègues invité·es (2026-11-29) ---
+let colonneRelecteurs = null;   // colonne Rapports.Relecteurs présente ; null = inconnu
+function blocRelecteurs(r, redige) {
+  if (!redigeParIpr(r, D.personnes) || colonneRelecteurs === false) return '';
+  const invites = liste(r.Relecteurs).map(Number);
+  if (estRelecteurInvite(r, moi)) return `<div class="alerte">Relecture demandée par ${esc(nomPers(r.Auteur))} : vos modifications restent des
+    <strong>suggestions</strong> et vos commentaires s'affichent sous les rubriques ; seul·e l'auteur·e modifie le rapport.</div>`;
+  if (rapportIprDAutrui(r, moi)) return `<div class="alerte petit">Rapport de ${esc(nomPers(r.Auteur))} : lecture seule (seul·e l'auteur·e le modifie ; relecture sur son invitation).</div>`;
+  if (!(redige && r.Auteur === moiPers()) || ['Validé', 'Transmis'].includes(r.Statut)) return '';
+  const collegues = D.personnes.filter(p => p.Fonction === 'IA-IPR' && p.id !== moiPers()).sort((a, b) => nomFiche(a).localeCompare(nomFiche(b), 'fr'));
+  if (!collegues.length) return '';
+  return `<details class="bloc relecteurs" ${invites.length ? 'open' : ''}><summary><strong>Faire relire</strong>
+      <span class="muted">${invites.length ? esc(invites.map(nomPers).join(', ')) : 'à un·e ou plusieurs collègues IA-IPR (suggestions et commentaires, sans modifier)'}</span></summary>
+    <div class="liste-relecteurs">${collegues.map(p => `<label><input type="checkbox" data-relecteur="${p.id}" ${invites.includes(p.id) ? 'checked' : ''}> ${esc(nomFiche(p))}</label>`).join('')}</div>
+    ${invites.length ? '<div class="actions"><button id="demander-relecture">✉ Demander la relecture</button></div>' : ''}</details>`;
+}
+function mailRelecture(r, vers, objet, corps) {
+  const a = vers.map(id => (personne(id) || {}).Email).filter(Boolean);
+  if (!a.length) return toast('Aucune adresse e-mail dans l\'annuaire pour ce ou ces destinataires.', true);
+  location.href = lienMailto(a.join(','), [], objet, corps).replace(/%2C/gi, ',');
+}
 
 // --- Type du rapport : changement en cours de rédaction (2026-11-29) ---
 const profDuRapport = r => (r.Professeur ? D.profs.find(x => x.id === r.Professeur) : null);
@@ -744,7 +775,7 @@ function afficherFiche() {
   }
   const t = typeDe(r);
   if (FENETRE) document.title = `Rédaction — ${[r.Prof_nom, r.Prof_prenom].filter(Boolean).join(' ')}`;
-  const redige = peutRediger(droits, moi, r) && !masque();
+  const redige = redigeable(r);
   const majC = redige ? majCartouche(r) : {};
   if (Object.keys(majC).length) { Object.assign(r, majC); noter(r.id, majC); }
   // Rapport d'avant le Markdown : puces converties (« - », « (P1) ») une fois, par qui peut le rédiger ; à l'affichage sinon.
@@ -755,7 +786,7 @@ function afficherFiche() {
   const { relit, direct, relPossible } = modeRelecture(r);
   const structure = lireStructure(r.Structure);
   const contenu = lireObjet(r.Contenu), rel = lireRelecture(r.Commentaires), bilanRel = bilanRelecture(r.Commentaires);
-  const repond = !parIpr && peutRepondre(droits, moi, r) && !masque();
+  const repond = repondIci(r);
   const consigne = code => (D.rubriques.find(x => x.Code === code) || {}).Consigne || '';
   if (onglet === 'md' && !t.Positionnement) onglet = 'redaction';
   const ch = (id, lib, val, attrs = '') => `<label class="champ"><span>${lib}</span>${redige
@@ -769,6 +800,7 @@ function afficherFiche() {
     ${masque() ? `<div class="alerte">${esc(TIP_MASQUE)}.</div>` : ''}
     ${r.Stagiaire_hors_liste ? '<div class="alerte">⚠ PSTG hors liste : pas dans la liste des stagiaires de Siiprien.</div>' : ''}
     ${alerteType(r, t, redige)}
+    ${blocRelecteurs(r, redige)}
     ${r.Statut === 'À reprendre' ? '<div class="alerte">Rapport renvoyé : voir les suggestions et commentaires de l\'IA-IPR sous les rubriques.</div>' : ''}
     <details class="bloc entete-bloc" ${enteteOuvert ? 'open' : ''}><summary><strong>En-tête</strong><span class="resume">${esc([statutImprime(r), r.UAI,
       parIpr ? '' : nomPers(r.Auteur), nomPers(r.Valideur), dateFr(r.Date_visite), r.Heure, r.Classe, r.Effectif ? `${r.Effectif} élèves` : '', r.Theme]
@@ -806,7 +838,7 @@ function afficherFiche() {
         <div class="actions"><button id="redac-montrer" class="primary">Afficher la fenêtre de rédaction</button><button id="redac-rapatrier">La fermer et rédiger ici</button></div></div>`
       : `${redige || relit ? barreRedaction() : ''}${relPossible ? `<div class="legende">${basculeRelecture(direct)}<span class="muted">${direct
       ? 'Correction directe : vos modifications <strong>remplacent</strong> le texte du ou de la CMi (vos suggestions en attente y sont reprises) ; notées dans l\'historique.'
-      : 'Suggestions : le ou la CMi les accepte ou les refuse ; elles s\'appliquent si vous validez.'}</span></div>` : ''}${direct ? '' : legendeRelecture(bilanRel, relit, repond)}${structure.map(x => { const n = rel[x.code] || { c: '' }; return `
+      : 'Suggestions : le ou la CMi les accepte ou les refuse ; elles s\'appliquent si vous validez.'}</span></div>` : ''}${direct ? '' : legendeRelecture(bilanRel, relit, repond, parIpr)}${structure.map(x => { const n = rel[x.code] || { c: '' }; return `
       <div class="rubrique" data-rubrique="${esc(x.code)}">
         <h3>${esc(x.titre)} ${x.imprimee === false ? '<span class="forme">(non imprimée)</span>' : ''}</h3>
         ${consigne(x.code) && (redige || relit) ? `<details class="consigne"><summary>Consigne</summary><p>${esc(consigne(x.code))}</p></details>` : ''}
@@ -814,7 +846,7 @@ function afficherFiche() {
           ${renduVisible ? `<div class="rendu rendu-rub" data-rendu="${esc(x.code)}">${rendu(typeof n.s === 'string' ? n.s : contenu[x.code] || '')}</div>` : ''}
           <div class="outils-rel"><button data-commenter="${esc(x.code)}" title="Sélectionner un passage dans le cadre ci-dessus, puis cliquer ici">💬 Commenter la sélection</button></div>
           <div class="suggestion" data-diff="${esc(x.code)}" ${typeof n.s === 'string' ? '' : 'hidden'}><div class="titre">Votre suggestion</div><div class="diff">${typeof n.s === 'string' ? htmlDiff(contenu[x.code] || '', n.s) : ''}</div></div>
-          <div class="commentaire">Commentaire de relecture<textarea data-comm="${esc(x.code)}" placeholder="Visible du ou de la CMi">${esc(n.c || '')}</textarea></div>`
+          <div class="commentaire">Commentaire de relecture<textarea data-comm="${esc(x.code)}" placeholder="${parIpr ? 'Visible de l\'auteur·e' : 'Visible du ou de la CMi'}">${esc(n.c || '')}</textarea></div>`
         : `${redige ? `<textarea data-texte="${esc(x.code)}" rows="5">${esc(direct && typeof n.s === 'string' ? n.s : contenu[x.code] || '')}</textarea>
           ${renduVisible ? `<div class="rendu rendu-rub" data-rendu="${esc(x.code)}">${rendu(direct && typeof n.s === 'string' ? n.s : contenu[x.code] || '')}</div>` : ''}
           ${peutAjouterPhrase() ? `<div class="outils-rel"><button data-maphrase="${esc(x.code)}" title="Sélectionner un passage (ou placer le curseur sur une ligne), puis cliquer : il rejoint votre bibliothèque de phrases types">＋ Mes phrases</button></div>` : ''}`
@@ -879,6 +911,7 @@ function boutons(r) {
     const m = MAILS_RELECTURE[k];
     b.push(`<button data-echange="${k}" title="Ouvrir la messagerie vers ${m.vers === 'ipr' ? 'l\'IA-IPR' : 'le ou la CMi'} (texte prêt, modifiable avant l'envoi)">${esc(m.bouton)}</button>`);
   }
+  if (estRelecteurInvite(r, moi) && !masque()) b.push('<button id="relecture-finie" title="Ouvrir la messagerie vers l\'auteur·e du rapport (texte prêt)">✉ Prévenir l\'auteur·e</button>');
   b.push(`<button id="b-imprimer"${inactif || ' title="Ouvrir le rapport mis en page dans un nouvel onglet, puis Ctrl/Cmd + P → PDF"'}>Imprimer / PDF</button>`);
   if (peutTransmettre(droits, moi, r)) {
     b.push(`<button id="b-mail" title="Ouvrir la messagerie : secrétariat, copies ; joindre le PDF enregistré">✉ Préparer le mail</button>`);
@@ -909,7 +942,7 @@ async function actionRelecture(b) {
   if (!x) return;
   const d = b.dataset;
   const titre = code => (lireStructure(x.Structure).find(y => y.code === code) || {}).titre || code;
-  const ipr = { Valideur: moiPers() || x.Valideur };
+  const ipr = valideurRel(x);
   if (d.trancher) {
     const ok = d.ok === '1';
     await ecrireRapport([['UpdateRecord', TABLE, x.id, { ...trancher(x.Contenu, x.Commentaires, d.trancher, ok),
@@ -948,7 +981,7 @@ async function enregistrerNote() {
   const x = rapportSel();
   const { json } = annoter(x.Commentaires, noteEnCours.code, { q: noteEnCours.q, k: noteEnCours.k, c, a: initialesMoi() || '', d: new Date().toISOString().slice(0, 10) });
   $('dlg-note').close(); noteEnCours = null;
-  await ecrireRapport([['UpdateRecord', TABLE, x.id, { Commentaires: json, Valideur: moiPers() || x.Valideur }]], 'Commentaire ajouté');
+  await ecrireRapport([['UpdateRecord', TABLE, x.id, { Commentaires: json, ...valideurRel(x) }]], 'Commentaire ajouté');
   afficherFiche();
 }
 // Aperçu à la hauteur de la fenêtre (sous les outils), ou plein écran.
@@ -998,9 +1031,9 @@ function brancherApercu(r) {
   const f = $('apercu');
   if (!f) return;
   const parIpr = redigeParIpr(r, D.personnes);
-  const redige = peutRediger(droits, moi, r) && !masque();
+  const redige = redigeable(r);
   const { relit, direct } = modeRelecture(r);
-  const repond = !parIpr && peutRepondre(droits, moi, r) && !masque();
+  const repond = repondIci(r);
   f.addEventListener('load', () => {
     const doc = f.contentDocument, win = f.contentWindow;
     if (!doc) return;
@@ -1050,13 +1083,13 @@ function brancherApercu(r) {
       const t = el.innerText.replace(/\n$/, '');
       if (el.dataset.champ) { r[el.dataset.champ] = t; noter(r.id, { [el.dataset.champ]: t }); return; }
       const code = el.dataset.texte;
-      if (mode(code) === 'ipr') { r.Commentaires = suggerer(r.Commentaires, code, t, texte(code)); noter(r.id, { Commentaires: r.Commentaires, Valideur: moiPers() || r.Valideur }); return; }
+      if (mode(code) === 'ipr') { r.Commentaires = suggerer(r.Commentaires, code, t, texte(code)); noter(r.id, { Commentaires: r.Commentaires, ...valideurRel(r) }); return; }
       const o = lireObjet(r.Contenu); o[code] = t;
       r.Contenu = JSON.stringify(o);
       if (direct) {   // correction directe : la suggestion de cette rubrique est reprise dans le texte
         const avecSugg = sugg(code) !== undefined;
         if (avecSugg) r.Commentaires = suggerer(r.Commentaires, code, t, t);
-        noter(r.id, { Contenu: r.Contenu, ...(avecSugg ? { Commentaires: r.Commentaires, Valideur: moiPers() || r.Valideur } : {}), ...noteDirecte(r) });
+        noter(r.id, { Contenu: r.Contenu, ...(avecSugg ? { Commentaires: r.Commentaires, ...valideurRel(r) } : {}), ...noteDirecte(r) });
         return;
       }
       noter(r.id, { Contenu: r.Contenu, ...noteRetouche(r) });
@@ -1169,6 +1202,22 @@ function brancherFiche(r) {
   }));
   const selType = fiche.querySelector('[data-type]');
   if (selType) selType.addEventListener('change', () => demanderType(r, selType.value));
+  fiche.querySelectorAll('[data-relecteur]').forEach(c => c.addEventListener('change', async () => {
+    const ids = [...fiche.querySelectorAll('[data-relecteur]:checked')].map(x => Number(x.dataset.relecteur));
+    r.Relecteurs = ['L', ...ids];
+    noter(r.id, { Relecteurs: r.Relecteurs }); await envoyer(); afficherFiche();
+  }));
+  if ($('demander-relecture')) $('demander-relecture').addEventListener('click', () => {
+    const prof = [r.Prof_civilite, r.Prof_prenom, r.Prof_nom].filter(Boolean).join(' ');
+    mailRelecture(r, liste(r.Relecteurs).map(Number), `Relecture : rapport ${prof} (${dateFr(r.Date_visite)})`,
+      `Bonjour,\n\nPourrais-tu relire mon rapport de visite de ${prof} (${[r.Etab_nom, r.Etab_commune].filter(Boolean).join(', ')}, ${dateFr(r.Date_visite)}) ?\n`
+      + `Il est dans l'application, écran Rapports (filtre « À valider ») : tes modifications y restent des suggestions, et tu peux commenter des passages.\n\nMerci,\n${nomPers(moiPers())}`);
+  });
+  if ($('relecture-finie')) $('relecture-finie').addEventListener('click', () => {
+    const prof = [r.Prof_civilite, r.Prof_prenom, r.Prof_nom].filter(Boolean).join(' ');
+    mailRelecture(r, [r.Auteur], `Relecture faite : rapport ${prof} (${dateFr(r.Date_visite)})`,
+      `Bonjour,\n\nJ'ai relu ton rapport de visite de ${prof} : suggestions et commentaires sous les rubriques (écran Rapports).\n\n${nomPers(moiPers())}`);
+  });
   fiche.querySelectorAll('[data-avec-contexte]').forEach(c => c.addEventListener('change', () => {
     if (c.checked) { contexteOuvert.add(r.id); afficherFiche(); const t = $('fiche').querySelector('textarea[data-champ="Contexte"]'); if (t) t.focus(); return; }
     contexteOuvert.delete(r.id);
@@ -1188,13 +1237,13 @@ function brancherFiche(r) {
       r.Contenu = JSON.stringify(o);
       const rel = lireRelecture(r.Commentaires), codes = Object.keys(o).filter(k => rel[k] && typeof rel[k].s === 'string');
       for (const k of codes) r.Commentaires = suggerer(r.Commentaires, k, o[k], o[k]);
-      noter(r.id, { Contenu: r.Contenu, ...(codes.length ? { Commentaires: r.Commentaires, Valideur: moiPers() || r.Valideur } : {}), ...noteDirecte(r) });
+      noter(r.id, { Contenu: r.Contenu, ...(codes.length ? { Commentaires: r.Commentaires, ...valideurRel(r) } : {}), ...noteDirecte(r) });
     });
     t.addEventListener('focus', () => { champActif = t; if (rubriqueActive !== t.dataset.texte) { rubriqueActive = t.dataset.texte; competenceFiltre = ''; afficherPhrases(); } });
   });
   fiche.querySelectorAll('[data-comm]').forEach(t => t.addEventListener('input', () => {
     r.Commentaires = commenter(r.Commentaires, t.dataset.comm, t.value);
-    noter(r.id, { Commentaires: r.Commentaires, Valideur: moiPers() || r.Valideur });
+    noter(r.id, { Commentaires: r.Commentaires, ...valideurRel(r) });
   }));
   fiche.querySelectorAll('[data-sugg]').forEach(t => {
     t.addEventListener('input', () => {
@@ -1202,7 +1251,7 @@ function brancherFiche(r) {
       r.Commentaires = suggerer(r.Commentaires, code, t.value, actuel);
       const d = fiche.querySelector(`[data-diff="${CSS.escape(code)}"]`);
       if (d) { d.hidden = t.value === actuel; d.querySelector('.diff').innerHTML = htmlDiff(actuel, t.value); }
-      noter(r.id, { Commentaires: r.Commentaires, Valideur: moiPers() || r.Valideur });
+      noter(r.id, { Commentaires: r.Commentaires, ...valideurRel(r) });
     });
     t.addEventListener('focus', () => { champActif = t; if (rubriqueActive !== t.dataset.sugg) { rubriqueActive = t.dataset.sugg; competenceFiltre = ''; afficherPhrases(); } });
   });
@@ -1330,7 +1379,7 @@ function ouvrirMaPhrase(r, code, passage) {
 function afficherPhrases() {
   const r = rapportSel();
   const panneau = $('phrases');
-  if (!r || creation || onglet !== 'redaction' || !peutRediger(droits, moi, r) || masque() || redactionAilleurs(r)) { panneau.hidden = true; return; }
+  if (!r || creation || onglet !== 'redaction' || !(redigeable(r) || modeRelecture(r).relit) || redactionAilleurs(r)) { panneau.hidden = true; return; }
   panneau.hidden = false;
   const code = rubriqueActive || (lireStructure(r.Structure)[0] || {}).code || '';
   const rub = D.rubriques.find(x => x.Code === code);
@@ -1498,6 +1547,7 @@ const charger = sansChevauchement(async () => {
   D.stagiaires = T.Stagiaires.erreur ? [] : T.Stagiaires.lignes || [];   // fiches du suivi PSTG (statut des stagiaires)
   colonneDiscipline = (T.Rapports.lignes || []).length ? 'Discipline' in T.Rapports.lignes[0] : colonneDiscipline;
   colonneContexte = (T.Rapports.lignes || []).length ? 'Contexte' in T.Rapports.lignes[0] : null;
+  colonneRelecteurs = (T.Rapports.lignes || []).length ? 'Relecteurs' in T.Rapports.lignes[0] : null;
   D.params = Object.fromEntries((T.Parametres.lignes || []).map(p => [String(p.Cle || ''), String(p.Valeur ?? '')]));
   moi = identifierMoi(T.Utilisateurs.lignes).moi;
   if (!FENETRE) bienvenue('rapports', profilDe(moi));

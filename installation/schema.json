@@ -696,6 +696,12 @@
           "role": "référent·e de l'auteur·e par défaut"
         },
         {
+          "id": "Relecteurs",
+          "libelle": "Relecteur·trices",
+          "type": "RefList:Personnes",
+          "role": "rapport rédigé par un·e IA-IPR : collègues IA-IPR invité·es à le relire (suggestions et commentaires seulement, jamais de modification directe)"
+        },
+        {
           "id": "Signature_cmi",
           "libelle": "Signature CMi",
           "type": "Text",
@@ -1908,9 +1914,226 @@
     {
       "table": "Rapports",
       "colonne": "Commentaires",
-      "condition": "user.Access != OWNER and (not user.Profil or not (\"Administrateur·trice\" in user.Profil.Roles or (\"IA-IPR\" in user.Profil.Roles and newRec.Valideur == user.Profil.Personne) or (rec.Auteur == user.Profil.Personne and rec.Statut in (\"Soumis\", \"À reprendre\"))))",
+      "condition": "user.Access != OWNER and (not user.Profil or not (\"Administrateur·trice\" in user.Profil.Roles or (\"IA-IPR\" in user.Profil.Roles and newRec.Valideur == user.Profil.Personne) or (rec.Auteur == user.Profil.Personne and rec.Statut in (\"Soumis\", \"À reprendre\")) or (\"IA-IPR\" in user.Profil.Roles and user.Profil.Personne in rec.Relecteurs)))",
       "droits": "-U",
-      "libelle": "Rapports.Commentaires : l'IA-IPR valideur·e suggère et commente ; l'auteur·e accepte, refuse, marque traité"
+      "libelle": "Rapports.Commentaires : l'IA-IPR valideur·e (ou relecteur·trice invité·e) suggère et commente ; l'auteur·e accepte, refuse, marque traité"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Type",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Type : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Professeur",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Professeur : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Prof_civilite",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Prof_civilite : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Prof_nom",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Prof_nom : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Prof_prenom",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Prof_prenom : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Prof_statut",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Prof_statut : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Discipline",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Discipline : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Stagiaire_hors_liste",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Stagiaire_hors_liste : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "UAI",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.UAI : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Etab_nom",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Etab_nom : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Etab_commune",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Etab_commune : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Date_visite",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Date_visite : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Heure",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Heure : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Classe",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Classe : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Effectif",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Effectif : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Theme",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Theme : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Contexte",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Contexte : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Contenu",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Contenu : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Structure",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Structure : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Positionnement",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Positionnement : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Statut",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Statut : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Auteur",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Auteur : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Valideur",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Valideur : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Relecteurs",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Relecteurs : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Signature_cmi",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Signature_cmi : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Signature_ipr",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Signature_ipr : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Signe_cmi_le",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Signe_cmi_le : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Valide_le",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Valide_le : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Transmis_le",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Transmis_le : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Historique",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Historique : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
+    },
+    {
+      "table": "Rapports",
+      "colonne": "Importe",
+      "condition": "user.Access != OWNER and user.Profil and \"Administrateur·trice\" not in user.Profil.Roles and rec.Auteur == rec.Valideur and rec.Auteur != user.Profil.Personne",
+      "droits": "-U",
+      "libelle": "Rapports.Importe : un rapport d'IA-IPR n'est modifié que par son auteur·e (collègues : lecture, relecture sur invitation)"
     },
     {
       "table": "Personnes",

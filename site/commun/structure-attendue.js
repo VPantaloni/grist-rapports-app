@@ -1,6 +1,6 @@
 // Généré par « node scripts/schema.js doc » d'après installation/schema.json : ne pas modifier à la main.
 // Colonnes attendues par l'application (contrôle « structure à mettre à jour », commun/structure.js).
-export const VERSION_STRUCTURE = 'c40e78ac';
+export const VERSION_STRUCTURE = '9c5e5655';
 export const COLONNES = {
  "Personnes": [
   "Prenom",
@@ -120,6 +120,7 @@ export const COLONNES = {
   "Statut",
   "Auteur",
   "Valideur",
+  "Relecteurs",
   "Signature_cmi",
   "Signature_ipr",
   "Signe_cmi_le",

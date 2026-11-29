@@ -314,7 +314,8 @@ export function grouperRapports(rapports, o = {}) {
   const q = norm(o.recherche);
   const garde = rapports.filter(r => {
     if (o.filtre === 'miens' && r.Auteur !== o.moi) return false;
-    if (o.filtre === 'a-valider' && !(r.Statut === 'Soumis' && (!r.Valideur || r.Valideur === o.moi))) return false;
+    if (o.filtre === 'a-valider' && !(r.Statut === 'Soumis' && (!r.Valideur || r.Valideur === o.moi))
+      && !(o.moi && liste(r.Relecteurs).includes(o.moi) && !['Validé', 'Transmis'].includes(r.Statut))) return false;
     return !q || norm([r.Prof_nom, r.Prof_prenom, r.Etab_nom, r.Etab_commune, r.UAI, r.Theme, r.Classe].join(' ')).includes(q);
   }).sort((a, b) => (Number(b.Date_visite) || 0) - (Number(a.Date_visite) || 0));
   return [...STATUTS, ''].map(s => ({ cle: s, titre: s || 'Sans statut',
@@ -341,6 +342,14 @@ export function peutRediger(droits, moi, r) {
   if (droits.M === 'Oui') return r.Statut !== 'Transmis' || estAdmin(moi) || r.Importe === true;   // ancien rapport importé : retouches de mise en page
   return droits.M === 'Limité' && !!personne(moi) && r.Auteur === personne(moi) && STATUTS_REDACTION.includes(r.Statut);
 }
+// Rapport rédigé par un·e collègue IA-IPR (2026-11-29) : lisible, jamais modifiable (sauf admin) ; relu seulement sur
+// invitation (Relecteurs). Même condition que les règles d'accès : Auteur == Valideur (rapport d'IA-IPR) et pas moi.
+/** @param {Ligne} r @param {Ligne | null | undefined} moi */
+export const rapportIprDAutrui = (r, moi) => !estAdmin(moi) && !!r.Auteur && r.Auteur === r.Valideur && r.Auteur !== personne(moi);
+// Relecteur·trice invité·e par l'IA-IPR auteur·e : suggestions et commentaires, tant que le rapport n'est pas validé.
+/** @param {Ligne} r @param {Ligne | null | undefined} moi */
+export const estRelecteurInvite = (r, moi) => estIpr(moi) && !!personne(moi) && r.Auteur !== personne(moi)
+  && liste(r.Relecteurs).includes(personne(moi)) && !['Validé', 'Transmis'].includes(r.Statut) && r.Importe !== true;
 // Rapport rédigé par un·e IA-IPR seul·e (auteur·e de fonction IA-IPR) : pas de CMi, pas de relecture ; l'auteur·e
 // signe et valide directement (APP § 11, 2026-11-07).
 /** @param {Ligne} r @param {Ligne[]} personnes */
