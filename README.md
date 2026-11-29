@@ -152,7 +152,7 @@ garde l'histoire), tables de paramétrage (`Types_rapport`, `Rubriques`, `Phrase
 | `Titre` | Texte | titre (imprimé si « Titre imprimé ») ; deux rubriques peuvent avoir le même titre (ex. bilan par compétences, version MD) |
 | `Types` | Liste de références → Types_rapport | Types de rapport |
 | `Ordre` | Numérique | Ordre |
-| `Forme` | Choix | Puces : une ligne = une puce à l'impression |
+| `Forme` | Choix | Puces : texte de départ converti en puces « - » (ou pastilles (P1)… d'après les libellés de la grille) ; ensuite, mise en forme Markdown écrite par l'auteur·e |
 | `Consigne` | Texte | aide à la rédaction (texte rouge du modèle) : affichée, jamais imprimée |
 | `Texte_depart` | Texte | texte proposé à la création du rapport |
 | `Imprimee` | Booléen | Imprimée |

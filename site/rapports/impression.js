@@ -3,10 +3,13 @@
 // page comme le modèle Word : logo et en-tête, titre, tableau d'identification, thème, rubriques, signatures,
 // « Page n sur N ». Les consignes et le positionnement MD n'y figurent jamais. Logique pure (tests/rapports.test.js).
 import { LOGO } from './logo.js';
+import { rendreRubrique, sourceRubrique, CSS_RENDU } from './mise-en-forme.js';
 import { dateFr, anneeScolaire, remettreEnForme, lireStructure, lireObjet, titreImprime, lirePositionnement, couleurNiveau } from './logique.js';
 
 // Police Marianne (Système de design de l'État, paquet @gouvfr/dsfr) : celle installée sur le poste, sinon le CDN ;
 // Arial si aucune n'est disponible.
+// Formules : rendues par l'écran (KaTeX), seule la feuille de style est chargée par la page imprimée.
+export const KATEX_CSS = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css';
 const DSFR = 'https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.12.1/dist/fonts/';
 const POLICE = ['Regular:400:normal', 'Regular_Italic:400:italic', 'Bold:700:normal', 'Bold_Italic:700:italic'].map(x => {
   const [f, poids, style] = x.split(':');
@@ -23,8 +26,6 @@ const imageSure = s => /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$
 // lignes vides sont ignorées). L'espace entre blocs n'existe qu'entre rubriques (APP § 11, 2026-11-08).
 /** @param {string} t */
 export const paragraphes = t => { const l = String(t || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean); return l.length ? `<p>${l.map(esc).join('<br>')}</p>` : ''; };
-/** @param {string} t */
-const puces = t => `<ul>${String(t || '').split('\n').map(x => x.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
 
 /**
  * @typedef {object} ContexteImpression
@@ -39,6 +40,8 @@ const puces = t => `<ul>${String(t || '').split('\n').map(x => x.replace(/^\s*[-
  * @property {boolean} [sansCmi]         rapport rédigé par un·e IA-IPR seul·e : ni case ni signature CMi
  * @property {string} [pied]             début du bas de page (Parametres.pied), suivi de « p n/N. NOM Prénom »
  * @property {number | string} [tailleSignature]  hauteur maximale des signatures imprimées, en mm (Parametres.taille_signature)
+ * @property {{ Code?: any, Libelle?: any }[]} [grille]  compétences du type (conversion des anciennes puces en « (P1) … »)
+ * @property {any} [katex]               KaTeX pour les formules (par défaut window.katex)
  */
 // « CERT. CL N · Titulaire · échelon 7 » (Rapports.Prof_statut) → grade et échelon séparés.
 /** @param {any} statut */
@@ -74,9 +77,11 @@ export function htmlImpression(r, c, o = {}) {
   const ed = !!o.editable || ap;
   const contenu = lireObjet(r.Contenu);
   const rubriques = lireStructure(r.Structure).filter(x => x.imprimee !== false && (ed || String(contenu[x.code] || '').trim()));
+  // Rubrique : Markdown rendu (2026-11-29). Aperçu : bloc data-texte que l'écran remplit (rendu, ou source à corriger).
+  const rendu = (/** @type {import('./logique.js').RubriqueFigee} */ x) => rendreRubrique(sourceRubrique(x, contenu[x.code], c.grille || []), c.katex !== undefined ? { katex: c.katex } : {});
   const bloc = (/** @type {import('./logique.js').RubriqueFigee} */ x) => (ed
-    ? `<div class="ed${x.forme === 'Puces' ? ' puces' : ''}" ${o.editable ? 'contenteditable="plaintext-only" ' : ''}spellcheck="true" data-texte="${esc(x.code)}" title="${esc(x.titre)}${x.forme === 'Puces' ? ' — une ligne = une puce' : ''}" data-vide="${esc(x.titre)}…">${esc(contenu[x.code] || '')}</div>`
-    : x.forme === 'Puces' ? puces(contenu[x.code]) : paragraphes(contenu[x.code]));
+    ? `<div class="ed rendu" ${o.editable ? 'contenteditable="plaintext-only" ' : ''}spellcheck="true" data-texte="${esc(x.code)}" title="${esc(x.titre)}" data-vide="${esc(x.titre)}…">${rendu(x)}</div>`
+    : `<div class="rendu">${rendu(x)}</div>`);
   const prof = [r.Prof_nom, r.Prof_prenom].filter(Boolean).join(' ');
   // Bas de page : « RAPPORT DE VISITE - inspection de mathématiques   p 1/2.   NOM Prénom » (chaîne CSS échappée).
   const css = (/** @type {string} */ t) => `"${String(t).replace(/["\\\n\r]/g, ' ')}"`;
@@ -98,6 +103,7 @@ export function htmlImpression(r, c, o = {}) {
   const enteteUne = `<div class="entete une">${imgLogo}
     <div class="droite"><div class="lignes">${lignes}</div><div class="annee">Année scolaire ${esc(anneeScolaire(r.Date_visite))}</div></div></div>`;
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(c.nomFichier)}</title>
+<link rel="stylesheet" href="${KATEX_CSS}">
 <style>
   ${POLICE}
   @page { size: A4; margin: 12mm 15mm 16mm; @bottom-left { content: ${pied}; font: 7.5pt Marianne, Arial, sans-serif; white-space: pre; } }
@@ -131,7 +137,9 @@ export function htmlImpression(r, c, o = {}) {
   .ed { white-space: pre-wrap; text-align: justify; outline: 1px dashed #c9c9d1; outline-offset: 2px; border-radius: 2px; min-height: 1.4em; font-weight: normal; }
   .ed:hover { outline-color: #7a7a8c; } .ed:focus { outline: 2px solid #2563eb; background: #f5f8ff; }
   .ed:empty::before { content: attr(data-vide); color: #999; font-style: italic; }
-  .ed.puces { padding-left: 4mm; border-left: 2px solid #ddd; }
+  .ed.source { white-space: pre-wrap; background: #fafafa; }
+  .ed.rendu { white-space: normal; cursor: text; }
+  .rendu { text-align: justify; }${CSS_RENDU}
   p { margin: 0; text-align: justify; }
   ul { margin: 0; padding-left: 6mm; } li { margin: 0; }
   .signatures { display: flex; justify-content: space-between; gap: 6mm; margin-top: 8mm; padding-top: 2mm; border-top: 1px solid #000;

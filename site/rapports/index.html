@@ -6,6 +6,8 @@
 <title>Rapports et suivis — Rapports pour Grist</title>
 <link rel="icon" type="image/svg+xml" href="../commun/favicon.svg?v=2">
 <link rel="stylesheet" href="../commun/style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <style>
   #app { flex: 1; display: flex; min-height: 0; }
 
@@ -136,6 +138,22 @@
   #collage:focus { border-color: var(--accent); }
   #collage img { max-width: 100%; max-height: 140px; background: #fff; }
 
+  /* Rédaction en Markdown : barre de mise en forme, rendu sous les rubriques, plein écran (2026-11-29) */
+  .barre-md { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; background: var(--bg);
+    padding: 6px 0; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+  .barre-md > button, .barre-md .barre-maths button { padding: 2px 9px; font-size: 13px; min-width: 30px; }
+  .barre-md .barre-maths { display: contents; }
+  .barre-md .aide-maths { font-size: 12px; } .barre-md .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
+  .barre-md label { font-size: 12px; display: inline-flex; gap: 4px; align-items: center; margin-left: auto; }
+  .rendu-rub { border: 1px dashed var(--border); border-radius: 4px; padding: 6px 10px; margin-top: 4px; font-size: 14px; background: var(--bg2); }
+  .rendu-rub:empty { display: none; }
+  .lu.rendu { white-space: normal; }
+  textarea[data-texte], textarea[data-sugg] { field-sizing: content; min-height: 5.5em; }
+  body.redac-plein #menu, body.redac-plein #aide, body.redac-plein #fiche > :not(#corps) { display: none !important; }
+  body.redac-plein #fiche { padding-top: 0; }
+  body.redac-plein #corps { max-width: 1000px; margin: 0 auto; }
+  body.redac-plein .barre-md .titre-plein { font-weight: 600; margin-right: 8px; }
+
   @media (max-width: 900px) { #phrases { display: none; } }
   @media (max-width: 640px) {
     #menu.replie { width: auto; } #menu.replie .bande { flex-direction: row; height: auto; padding: 4px 8px; }
@@ -209,13 +227,15 @@ import { CHIFFREMENT } from '../commun/config.js';
 import { TABLE_CHIFFREMENT, ligneChiffrementValide, lignesLisibles, tableChiffree, chiffrerActions, cleAuDemarrage, suivreCle } from '../commun/chiffrement.js';
 import { TABLE, STATUTS, typePropose, pstgHorsListe, statutAffiche, libelleStatut, ancienneForme, remettreEnForme, stagiaireDe,
   enteteDiscipline, disciplineCartouche, anneeScolaire, dateFr, dateIso, isoVersGrist, aujourdhuiGrist, nomFichierPdf,
-  redigeParIpr, peutValiderSeul, descripteurs, rubriquesDuType, structureDe, lireStructure, lireObjet, lireListe, contenuInitial, remplirChamps, generaliserPhrase, competenceDuPassage, rubriquesVides, phrasesPour, inserer,
+  redigeParIpr, peutValiderSeul, descripteurs, rubriquesDuType, structureDe, lireStructure, lireObjet, lireListe, contenuInitial, migrerMarkdown, remplirChamps, generaliserPhrase, competenceDuPassage, rubriquesVides, phrasesPour, inserer,
   rechercher, grouperRapports, peutCreer, peutRediger, peutSoumettre, peutRelire, peutTransmettre, peutSupprimer, estAdmin,
   ajouterHistorique, destinataires, remplirMail, lienMailto, tailleSignature, visiteAssociee, MAILS_RELECTURE, mailsRelecture, lienEchange,
   changerType, lirePositionnement, positionner, grillePour, echellePour, couleurNiveau, rangsPositionnement, ongletParDefaut, lireRelecture, suggerer, commenter, trancher, traiter, appliquerSuggestions, bilanRelecture, peutRepondre, annoter, changerNote, occurrence, vueRelue,
   diffMots, peutImporter } from './logique.js';
 import { lireCollage, lireNomPrenom, lireEtab, lireDate, typeImporte, repartir, contenuImporte, trouverPersonne, candidatsProf, validerImport } from './import.js';
 import { htmlImpression, htmlPositionnement } from './impression.js';
+import { rendreRubrique, sourceRubrique, entourer, basculerPuces, CSS_RENDU } from './mise-en-forme.js';
+import { barreMaths, brancherBarreMaths } from '../commun/texte.js';
 
 const pref = preferences('Rapports');
 
@@ -228,6 +248,7 @@ let creation = null;     // { q, uai, prof, typeCode, date, heure, classe, effec
 let onglet = 'redaction';
 let enteteOuvert = pref.lire('Entete', '0') === '1';            // bandeau d'en-tête déplié
 let zoomApercu = Number(pref.lire('Zoom', '100')) || 100;        // zoom de l'aperçu (%)
+let renduVisible = pref.lire('Rendu', '0') === '1';               // Rédaction : rendu affiché sous chaque rubrique
 let correctionDirecte = pref.lire('Direct', '0') === '1';         // IA-IPR, rapport soumis : corriger le texte au lieu de suggérer
 let typeEnAttente = null;                                        // changement de type à confirmer : { id, code, perdues }
 const corrigesDirect = new Set();
@@ -412,7 +433,7 @@ async function creer() {
     Prof_statut: statutDuProf(p, t.Code, isoVersGrist(c.date)), ...(colonneDiscipline ? { Discipline: disciplineDuProf(p) } : {}), Stagiaire_hors_liste: pstgHorsListe(t.Code, p, optsType(p, isoVersGrist(c.date))), UAI: p.UAI || '', Etab_nom: etab.Nom || '',
     Etab_commune: etab.Commune || '', Date_visite: isoVersGrist(c.date), Heure: c.heure.trim(), Classe: c.classe.trim(),
     Effectif: c.effectif.trim() ? Number(c.effectif) : null, Theme: c.theme.trim(), ...(colonneContexte === true && String(c.contexte || '').trim() ? { Contexte: c.contexte.trim() } : {}),
-    Contenu: JSON.stringify(contenuInitial(rub, { civilite: p.Civilite, nom: p.Nom, prenom: p.Prenom })),
+    Contenu: JSON.stringify(contenuInitial(rub, { civilite: p.Civilite, nom: p.Nom, prenom: p.Prenom }, grilleTexte(t))),
     Structure: JSON.stringify(structureDe(rub)), Positionnement: '', Commentaires: '', Statut: 'Brouillon',
     Auteur: auteur, Valideur: (personne(auteur) || {}).Fonction === 'IA-IPR' ? auteur : c.valideur || 0,
     Historique: ajouterHistorique('[]', initialesMoi() || (moi && moi.Email) || '', 'créé' + (pstgHorsListe(t.Code, p, optsType(p, isoVersGrist(c.date))) ? ' ; PSTG hors liste' : '') + (datePosee ? ' ; date calée au plan' : '')),
@@ -525,7 +546,8 @@ async function enregistrerImport() {
     Type: t.id, Professeur: f.prof || null, Prof_civilite: f.civilite, Prof_nom: f.nom.toUpperCase(), Prof_prenom: f.prenom, Prof_statut: f.statut,
     Stagiaire_hors_liste: false, UAI: f.uai.toUpperCase(), Etab_nom: f.etabNom, Etab_commune: f.commune, Date_visite: isoVersGrist(f.date),
     Heure: f.heure, Classe: f.classe, Effectif: f.effectif ? Number(f.effectif) : null, Theme: f.theme,
-    Contenu: JSON.stringify(contenuImporte(i.blocs, i.codes, rub)), Structure: JSON.stringify(rub), Positionnement: '', Commentaires: '',
+    Contenu: JSON.stringify(contenuImporte(i.blocs, i.codes, rub)), Structure: JSON.stringify(rub.map(({ md, ...x }) => x)), Positionnement: '', Commentaires: '',   // texte collé : puces converties à l'ouverture
+   
     Statut: 'Transmis', Auteur: f.cmi || f.ipr, Valideur: f.ipr, Importe: true,
     Historique: ajouterHistorique('[]', initialesMoi() || (moi && moi.Email) || '', 'ancien rapport importé (copier-coller), transmis d\'office'),
   };
@@ -588,12 +610,14 @@ const basculeRelecture = direct => `<span class="bascule" role="group" aria-labe
   <button data-direct="0" class="${direct ? '' : 'actif'}" title="Vos modifications restent des suggestions, que le ou la CMi accepte ou refuse">Suggérer</button><button data-direct="1"
     class="${direct ? 'actif' : ''}" title="Corriger une coquille : vos modifications remplacent le texte (notées dans l'historique)">Corriger directement</button></span>`;
 // Première correction directe d'un rapport (dans la session) : notée une fois dans l'historique.
-function noteDirecte(r) {
-  if (corrigesDirect.has(r.id)) return {};
-  corrigesDirect.add(r.id);
-  r.Historique = ajouterHistorique(r.Historique, initialesMoi() || (moi && moi.Email) || '', 'corrections directes de l\'IA-IPR');
+function noteDirecte(r, action = 'corrections directes de l\'IA-IPR') {
+  if (corrigesDirect.has(`${r.id}|${action}`)) return {};
+  corrigesDirect.add(`${r.id}|${action}`);
+  r.Historique = ajouterHistorique(r.Historique, initialesMoi() || (moi && moi.Email) || '', action);
   return { Historique: r.Historique };
 }
+// Rapport déjà validé, retouché (mise en forme) : noté une fois dans l'historique.
+const noteRetouche = r => (r.Statut === 'Validé' ? noteDirecte(r, 'retouché après validation') : {});
 
 // --- Type du rapport : changement en cours de rédaction (2026-11-29) ---
 const profDuRapport = r => (r.Professeur ? D.profs.find(x => x.id === r.Professeur) : null);
@@ -616,7 +640,7 @@ function demanderType(r, code) {
   const n = D.types.find(x => x.Code === code), t = typeDe(r);
   if (!n || n.id === t.id) return;
   const v = { civilite: r.Prof_civilite, nom: r.Prof_nom, prenom: r.Prof_prenom };
-  const { perdues } = changerType(r, rubriquesDuType(D.rubriques, n.id), v, D.rubriques);
+  const { perdues } = changerType(r, rubriquesDuType(D.rubriques, n.id), v, D.rubriques, grilleTexte(n));
   if (perdues.length) { typeEnAttente = { id: r.id, code, perdues }; enteteOuvert = true; afficherFiche(); return; }
   appliquerType(r, code);
 }
@@ -626,7 +650,7 @@ async function appliquerType(r, code) {
   const x = rapportSel() || r, n = D.types.find(y => y.Code === code), ancien = typeDe(x);
   if (!n) return;
   const v = { civilite: x.Prof_civilite, nom: x.Prof_nom, prenom: x.Prof_prenom };
-  const c = changerType(x, rubriquesDuType(D.rubriques, n.id), v, D.rubriques);
+  const c = changerType(x, rubriquesDuType(D.rubriques, n.id), v, D.rubriques, grilleTexte(n));
   const champs = { Type: n.id, Structure: c.Structure, Contenu: c.Contenu,
     Historique: ajouterHistorique(x.Historique, initialesMoi() || (moi && moi.Email) || '', `type changé : ${ancien.Code || '?'} → ${n.Code}`) };
   const p = profDuRapport(x);
@@ -642,7 +666,35 @@ async function appliquerType(r, code) {
   afficherFiche();
 }
 
+// --- Mise en forme (Markdown, 2026-11-29) ---
+// Grille des pastilles (P1…) d'un type : la sienne, sinon celle des PSTG (Classique : P1-P5).
+function grilleTexte(t) {
+  const g = grillePour(t, D.competences);
+  if (g.length) return g;
+  const p = D.types.find(x => x.Code === 'PSTG');
+  return p ? grillePour(p, D.competences) : [];
+}
+const rendu = texte => rendreRubrique(texte, { katex: window.katex });
+const barreRedaction = () => `<div class="barre-md" role="toolbar" aria-label="Mise en forme">
+  <span class="titre-plein" ${document.body.classList.contains('redac-plein') ? '' : 'hidden'}>${esc([rapportSel()?.Prof_nom, rapportSel()?.Prof_prenom].filter(Boolean).join(' '))}</span>
+  <button type="button" data-md-outil="gras" title="Gras : **texte** (Ctrl/Cmd + B)"><strong>B</strong></button>
+  <button type="button" data-md-outil="italique" title="Italique : *texte* (Ctrl/Cmd + I)"><em>I</em></button>
+  <button type="button" data-md-outil="puces" title="Puces : « - » en début de ligne (lignes sélectionnées)">• Puces</button>
+  <span class="sep"></span>${barreMaths()}
+  <label><input type="checkbox" id="voir-rendu" ${renduVisible ? 'checked' : ''}> Voir le rendu</label>
+  <button type="button" id="redac-plein" title="${document.body.classList.contains('redac-plein') ? 'Quitter le plein écran (Échap)' : 'Rédiger en plein écran : seulement les rubriques et les phrases types'}">${document.body.classList.contains('redac-plein') ? '✕ Quitter' : '⛶ Plein écran'}</button>
+</div>`;
+function redactionPlein(oui) {
+  document.body.classList.toggle('redac-plein', oui);
+  try {
+    if (oui && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { /* plein écran refusé : la fenêtre seule */ });
+    if (!oui && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  } catch (e) { /* navigateur sans plein écran */ }
+  afficherFiche();
+}
+
 function afficherFiche() {
+  if (importation || creation || !rapportSel() || onglet !== 'redaction') document.body.classList.remove('redac-plein');
   if (importation) return afficherImport();
   if (creation) return afficherCreation();
   const r = rapportSel();
@@ -660,6 +712,10 @@ function afficherFiche() {
   const redige = peutRediger(droits, moi, r) && !masque();
   const majC = redige ? majCartouche(r) : {};
   if (Object.keys(majC).length) { Object.assign(r, majC); noter(r.id, majC); }
+  // Rapport d'avant le Markdown : puces converties (« - », « (P1) ») une fois, par qui peut le rédiger ; à l'affichage sinon.
+  const mig = redige ? migrerMarkdown(r, grilleTexte(t)) : null;
+  if (mig) { Object.assign(r, mig); noter(r.id, mig); }
+
   const parIpr = redigeParIpr(r, D.personnes);
   const { relit, direct, relPossible } = modeRelecture(r);
   const structure = lireStructure(r.Structure);
@@ -708,19 +764,21 @@ function afficherFiche() {
         <label>Zoom <select id="zoom">${[70, 85, 100, 115, 130].map(z => `<option value="${z}" ${z === zoomApercu ? 'selected' : ''}>${z} %</option>`).join('')}</select></label>
         <button id="plein" title="${pleinEcran ? 'Revenir à la fiche (Échap)' : 'Aperçu sur tout l\'écran'}">${pleinEcran ? '✕ Quitter le plein écran' : '⛶ Plein écran'}</button></div>
       <iframe id="apercu" aria-label="Aperçu du rapport"></iframe></div>`
-      : onglet === 'md' ? corpsPositionnement(r, t, redige) : onglet === 'historique' ? corpsHistorique(r) : `${relPossible ? `<div class="legende">${basculeRelecture(direct)}<span class="muted">${direct
+      : onglet === 'md' ? corpsPositionnement(r, t, redige) : onglet === 'historique' ? corpsHistorique(r) : `${redige || relit ? barreRedaction() : ''}${relPossible ? `<div class="legende">${basculeRelecture(direct)}<span class="muted">${direct
       ? 'Correction directe : vos modifications <strong>remplacent</strong> le texte du ou de la CMi (vos suggestions en attente y sont reprises) ; notées dans l\'historique.'
       : 'Suggestions : le ou la CMi les accepte ou les refuse ; elles s\'appliquent si vous validez.'}</span></div>` : ''}${direct ? '' : legendeRelecture(bilanRel, relit, repond)}${structure.map(x => { const n = rel[x.code] || { c: '' }; return `
       <div class="rubrique" data-rubrique="${esc(x.code)}">
-        <h3>${esc(x.titre)} ${x.forme === 'Puces' ? '<span class="forme">(une ligne = une puce)</span>' : ''}${x.imprimee === false ? '<span class="forme">(non imprimée)</span>' : ''}</h3>
+        <h3>${esc(x.titre)} ${x.imprimee === false ? '<span class="forme">(non imprimée)</span>' : ''}</h3>
         ${consigne(x.code) && (redige || relit) ? `<details class="consigne"><summary>Consigne</summary><p>${esc(consigne(x.code))}</p></details>` : ''}
         ${relit ? `<textarea data-sugg="${esc(x.code)}" rows="5" title="Vos modifications sont des suggestions : le ou la CMi les accepte ou les refuse ; elles s'appliquent si vous validez.">${esc(typeof n.s === 'string' ? n.s : contenu[x.code] || '')}</textarea>
+          ${renduVisible ? `<div class="rendu rendu-rub" data-rendu="${esc(x.code)}">${rendu(typeof n.s === 'string' ? n.s : contenu[x.code] || '')}</div>` : ''}
           <div class="outils-rel"><button data-commenter="${esc(x.code)}" title="Sélectionner un passage dans le cadre ci-dessus, puis cliquer ici">💬 Commenter la sélection</button></div>
           <div class="suggestion" data-diff="${esc(x.code)}" ${typeof n.s === 'string' ? '' : 'hidden'}><div class="titre">Votre suggestion</div><div class="diff">${typeof n.s === 'string' ? htmlDiff(contenu[x.code] || '', n.s) : ''}</div></div>
           <div class="commentaire">Commentaire de relecture<textarea data-comm="${esc(x.code)}" placeholder="Visible du ou de la CMi">${esc(n.c || '')}</textarea></div>`
         : `${redige ? `<textarea data-texte="${esc(x.code)}" rows="5">${esc(direct && typeof n.s === 'string' ? n.s : contenu[x.code] || '')}</textarea>
+          ${renduVisible ? `<div class="rendu rendu-rub" data-rendu="${esc(x.code)}">${rendu(direct && typeof n.s === 'string' ? n.s : contenu[x.code] || '')}</div>` : ''}
           ${peutAjouterPhrase() ? `<div class="outils-rel"><button data-maphrase="${esc(x.code)}" title="Sélectionner un passage (ou placer le curseur sur une ligne), puis cliquer : il rejoint votre bibliothèque de phrases types">＋ Mes phrases</button></div>` : ''}`
-          : `<div class="lu">${esc(contenu[x.code] || '') || '<span class="muted">—</span>'}</div>`}
+          : `<div class="lu rendu">${rendu(sourceRubrique(x, contenu[x.code], grilleTexte(t))) || '<span class="muted">—</span>'}</div>`}
         ${typeof n.s === 'string' && !direct ? `<div class="suggestion"><div class="titre">Suggestion de l'IA-IPR${repond ? ` <button data-trancher="${esc(x.code)}" data-ok="1" class="primary">Accepter</button><button data-trancher="${esc(x.code)}" data-ok="0">Refuser</button>` : ''}</div>
           <div class="diff">${htmlDiff(contenu[x.code] || '', n.s)}</div></div>` : ''}
         ${n.c ? `<div class="commentaire ${n.ok ? 'traite' : ''}"><div class="titre">${n.ok ? '✓ Commentaire traité' : 'Commentaire de l\'IA-IPR'}${repond ? ` <button data-traiter="${esc(x.code)}" data-ok="${n.ok ? '0' : '1'}">${n.ok ? 'À reprendre' : 'Marquer traité'}</button>` : ''}</div>${esc(n.c)}</div>` : ''}`}
@@ -911,15 +969,30 @@ function brancherApercu(r) {
     const sugg = code => { const n = lireRelecture(r.Commentaires)[code]; return n && typeof n.s === 'string' ? n.s : undefined; };
     const mode = code => relit ? 'ipr' : redige && (direct || sugg(code) === undefined) ? 'redige' : 'lecture';
     const affiche = code => mode(code) === 'ipr' || direct ? sugg(code) ?? texte(code) : texte(code);
+    // Rubrique rendue (Markdown, formules) ; en source (texte brut modifiable) quand on clique pour la corriger, en
+    // relecture IA-IPR, ou quand elle porte des suggestions ou des commentaires ancrés (couleurs de la relecture).
+    const grille = grilleTexte(typeDe(r)), figee = Object.fromEntries(lireStructure(r.Structure).map(x => [x.code, x]));
+    const ouvertes = new Set();
+    const enSource = code => { const n = lireRelecture(r.Commentaires)[code] || {}; return relit || ouvertes.has(code) || typeof n.s === 'string' || (n.n || []).length > 0; };
     const rendre = code => {
       const bloc = doc.querySelector(`[data-rub="${CSS.escape(code)}"]`);
       if (!bloc) return;
       const el = bloc.querySelector('[data-texte]'), n = lireRelecture(r.Commentaires)[code] || { c: '' };
       const v = direct ? vueRelue(affiche(code), undefined, n.n || []) : vueRelue(texte(code), n.s, n.n || []);
-      el.innerHTML = v.html;
-      if (mode(code) === 'lecture') el.removeAttribute('contenteditable'); else el.setAttribute('contenteditable', 'plaintext-only');
+      const src = enSource(code);
+      el.classList.toggle('source', src); el.classList.toggle('rendu', !src);
+      el.innerHTML = src ? v.html : rendreRubrique(sourceRubrique(figee[code] || { md: true }, affiche(code), grille), { katex: win.katex || window.katex });
+      if (mode(code) === 'lecture' || !src) el.removeAttribute('contenteditable'); else el.setAttribute('contenteditable', 'plaintext-only');
+      el.title = !src && mode(code) !== 'lecture' ? 'Cliquer pour corriger (texte source : **gras**, *italique*, - puces, $formules$)' : '';
       bloc.querySelector('.notes').innerHTML = htmlNotes(r, code, { apercu: true, relit, repond, perdues: v.perdues });
     };
+    // Clic sur une rubrique rendue : elle passe en source, curseur à la fin ; rendue de nouveau en la quittant.
+    doc.addEventListener('click', e => {
+      const el = e.target.closest && e.target.closest('[data-texte].rendu');
+      if (!el || mode(el.dataset.texte) === 'lecture') return;
+      ouvertes.add(el.dataset.texte); rendre(el.dataset.texte);
+      el.focus(); placerCurseur(el, el.textContent.length);
+    });
     doc.querySelectorAll('[data-rub]').forEach(b => rendre(b.dataset.rub));
     if (redige) doc.querySelectorAll('[data-champ]').forEach(el => el.setAttribute('contenteditable', 'plaintext-only'));
     win.scrollTo(0, scrollApercu);
@@ -946,11 +1019,11 @@ function brancherApercu(r) {
         noter(r.id, { Contenu: r.Contenu, ...(avecSugg ? { Commentaires: r.Commentaires, Valideur: moiPers() || r.Valideur } : {}), ...noteDirecte(r) });
         return;
       }
-      noter(r.id, { Contenu: r.Contenu });
+      noter(r.id, { Contenu: r.Contenu, ...noteRetouche(r) });
     });
     doc.addEventListener('focusout', e => {
       const el = e.target.closest && e.target.closest('[data-texte]');
-      if (el) setTimeout(() => { if (doc.activeElement !== el) rendre(el.dataset.texte); }, 0);
+      if (el) setTimeout(() => { if (doc.activeElement !== el) { ouvertes.delete(el.dataset.texte); rendre(el.dataset.texte); } }, 0);
       envoyer();
     });
     doc.addEventListener('keydown', e => {
@@ -1013,6 +1086,32 @@ function brancherFiche(r) {
     if (c === 'Effectif') { if (v.trim() && !/^\d+$/.test(v.trim())) return; v = v.trim() ? Number(v) : null; }
     noter(r.id, { [c]: v });
   }));
+  // Barre de mise en forme : agit sur la dernière rubrique utilisée.
+  const champ = () => (champActif && document.body.contains(champActif) ? champActif : fiche.querySelector('textarea[data-texte], textarea[data-sugg]'));
+  const outil = nom => {
+    const c = champ();
+    if (!c || c.readOnly) return;
+    const x = nom === 'puces' ? basculerPuces(c.value, c.selectionStart, c.selectionEnd) : entourer(c.value, c.selectionStart, c.selectionEnd, nom === 'gras' ? '**' : '*');
+    c.value = x.texte; c.focus(); c.setSelectionRange(x.debut, x.fin);
+    c.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  fiche.querySelectorAll('[data-md-outil]').forEach(b => {
+    b.addEventListener('mousedown', e => e.preventDefault());   // garder la sélection dans la rubrique
+    b.addEventListener('click', () => outil(b.dataset.mdOutil));
+  });
+  fiche.querySelectorAll('textarea[data-texte], textarea[data-sugg]').forEach(t => t.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || !['b', 'i'].includes(e.key.toLowerCase())) return;
+    e.preventDefault(); champActif = t; outil(e.key.toLowerCase() === 'b' ? 'gras' : 'italique');
+  }));
+  const bm = fiche.querySelector('.barre-md .barre-maths');
+  if (bm) brancherBarreMaths(bm, champ);
+  if ($('voir-rendu')) $('voir-rendu').addEventListener('change', e => { renduVisible = e.target.checked; pref.ecrire('Rendu', renduVisible ? '1' : '0'); afficherFiche(); });
+  if ($('redac-plein')) $('redac-plein').addEventListener('click', async () => { await envoyer(); redactionPlein(!document.body.classList.contains('redac-plein')); });
+  // Rendu sous la rubrique, à jour pendant la frappe.
+  fiche.querySelectorAll('textarea[data-texte], textarea[data-sugg]').forEach(t => t.addEventListener('input', () => {
+    const d = fiche.querySelector(`[data-rendu="${CSS.escape(t.dataset.texte || t.dataset.sugg)}"]`);
+    if (d) d.innerHTML = rendu(t.value);
+  }));
   fiche.querySelectorAll('[data-direct]').forEach(b => b.addEventListener('click', async () => {
     await envoyer(); correctionDirecte = b.dataset.direct === '1'; pref.ecrire('Direct', correctionDirecte ? '1' : '0'); afficherFiche();
   }));
@@ -1026,7 +1125,7 @@ function brancherFiche(r) {
   fiche.querySelectorAll('[data-texte]').forEach(t => {
     t.addEventListener('input', () => {
       const o = textes();
-      if (!modeRelecture(r).direct) return noter(r.id, { Contenu: JSON.stringify(o) });
+      if (!modeRelecture(r).direct) return noter(r.id, { Contenu: JSON.stringify(o), ...noteRetouche(r) });
       // Correction directe : les suggestions en attente, montrées dans les cadres, sont reprises dans le texte.
       r.Contenu = JSON.stringify(o);
       const rel = lireRelecture(r.Commentaires), codes = Object.keys(o).filter(k => rel[k] && typeof rel[k].s === 'string');
@@ -1281,7 +1380,7 @@ function contexte(r) {
     ipr: nomPers(r.Valideur), titreIpr: v.Titre_signature || 'L\'IA-IPR', nomFichier: nomFichierPdf(r, a.Initiales || ''),
     logo: logoAcademie(D.params, domaineMail(D.params, D.etabs), LOGO), academie: nomAcademie(D.params),
     sansCmi: redigeParIpr(r, D.personnes), pied: D.params.pied || 'RAPPORT DE VISITE - inspection de mathématiques',
-    tailleSignature: D.params.taille_signature || 15 };
+    tailleSignature: D.params.taille_signature || 15, grille: grilleTexte(t), katex: window.katex };
 }
 function ouvrirOnglet(html, nom) {
   let w = null;
@@ -1420,7 +1519,11 @@ if (await initialiserGrist()) {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); envoyer(); }
     if (e.key === 'Escape' && creation && !$('dlg-signature').open) { creation = null; afficherFiche(); }
     if (e.key === 'Escape' && pleinEcran && !$('dlg-note').open) basculerPlein(false);
+    if (e.key === 'Escape' && document.body.classList.contains('redac-plein') && !document.querySelector('dialog[open]')) redactionPlein(false);
   });
+  // Sortie du plein écran du navigateur (Échap) : la rédaction plein écran se referme aussi.
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('redac-plein')) redactionPlein(false); });
+  document.head.insertAdjacentHTML('beforeend', `<style>${CSS_RENDU}</style>`);
   window.addEventListener('beforeunload', () => { if (brouillon) envoyer(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) envoyer(); else planifier(); });
   relectureReguliere(charger, occupe);

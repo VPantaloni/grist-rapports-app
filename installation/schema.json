@@ -374,7 +374,7 @@
             "Texte",
             "Puces"
           ],
-          "role": "Puces : une ligne = une puce à l'impression"
+          "role": "Puces : texte de départ converti en puces « - » (ou pastilles (P1)… d'après les libellés de la grille) ; ensuite, mise en forme Markdown écrite par l'auteur·e"
         },
         {
           "id": "Consigne",

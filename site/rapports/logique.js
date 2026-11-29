@@ -2,6 +2,7 @@
 // Logique pure de l'écran Rapports (sans DOM ni grist) : testée avec Node (tests/rapports.test.js).
 // Spécification : specifications/ecrans/rapports.md ; droits : APP § 8 (mêmes conditions que les règles d'accès).
 import { liste, norm } from '../commun/donnees.js';
+import { versMarkdown } from './mise-en-forme.js';
 
 export const TABLE = 'Rapports';
 export const STATUTS = ['Brouillon', 'Soumis', 'À reprendre', 'Validé', 'Transmis'];
@@ -147,7 +148,7 @@ export function nomFichierPdf(r, initiales) {
 
 // --- Rubriques ---
 
-/** @typedef {{ code: string, titre: string, forme: string, imprimee: boolean, titreImprime?: boolean }} RubriqueFigee */
+/** @typedef {{ code: string, titre: string, forme: string, imprimee: boolean, titreImprime?: boolean, md?: boolean }} RubriqueFigee */
 
 // Rubriques d'un type de rapport, dans l'ordre.
 /** @param {Ligne[]} rubriques @param {number} typeId @returns {Ligne[]} */
@@ -162,7 +163,7 @@ export function rubriquesDuType(rubriques, typeId) {
 export const structureDe = rubriques => {
   const regle = rubriques.some(r => r.Titre_imprime === true);
   return rubriques.map(r => ({ code: String(r.Code), titre: String(r.Titre || r.Code), forme: r.Forme === 'Puces' ? 'Puces' : 'Texte',
-    imprimee: r.Imprimee !== false, titreImprime: regle ? r.Titre_imprime === true : String(r.Code) === 'competences' }));
+    imprimee: r.Imprimee !== false, titreImprime: regle ? r.Titre_imprime === true : String(r.Code) === 'competences', md: true }));
 };
 // Titre imprimé d'une rubrique figée (rapports d'avant la colonne : seul « competences »).
 /** @param {RubriqueFigee} x */
@@ -208,15 +209,36 @@ export function competenceDuPassage(texte, codes) {
 }
 // Contenu de départ d'un nouveau rapport : texte de départ de chaque rubrique, champs remplis.
 /** @param {Ligne[]} rubriques @param {{ civilite?: any, nom?: any, prenom?: any }} v */
-export function contenuInitial(rubriques, v) {
+// Texte de départ en Markdown (2026-11-29) : rubrique « Puces » d'un modèle d'avant → « - … » ou « (P1) … » (grille).
+/** @param {Ligne[]} rubriques @param {{ civilite?: any, nom?: any, prenom?: any }} v @param {{ Code?: any, Libelle?: any }[]} [grille] */
+export function contenuInitial(rubriques, v, grille = []) {
   /** @type {Record<string, string>} */
   const c = {};
-  for (const r of rubriques) if (String(r.Texte_depart || '').trim()) c[String(r.Code)] = remplirChamps(r.Texte_depart, v);
+  for (const r of rubriques) if (String(r.Texte_depart || '').trim()) c[String(r.Code)] = versMarkdown(remplirChamps(r.Texte_depart, v), r.Forme, grille);
   return c;
+}
+// Rapport d'avant le Markdown (rubriques sans « md ») : texte (et suggestions de relecture) des rubriques à puces converti,
+// structure marquée « md ». null : rien à faire.
+/** @param {{ Structure?: any, Contenu?: any, Commentaires?: any }} r @param {{ Code?: any, Libelle?: any }[]} [grille]
+ * @returns {{ Structure: string, Contenu: string, Commentaires?: string } | null} */
+export function migrerMarkdown(r, grille = []) {
+  const st = lireStructure(r.Structure);
+  if (!st.length || st.every(x => x.md)) return null;
+  const contenu = lireObjet(r.Contenu), rel = lireRelecture(r.Commentaires);
+  let relChange = false;
+  for (const x of st) {
+    if (x.md) continue;
+    if (contenu[x.code] !== undefined) contenu[x.code] = versMarkdown(contenu[x.code], x.forme, grille);
+    if (rel[x.code] && typeof rel[x.code].s === 'string') { rel[x.code].s = versMarkdown(rel[x.code].s, x.forme, grille); relChange = true; }
+    x.md = true;
+  }
+  return { Structure: JSON.stringify(st), Contenu: JSON.stringify(contenu), ...(relChange ? { Commentaires: ecrireRelecture(rel) } : {}) };
 }
 // Rubriques vides (à signaler avant de soumettre).
 /** @param {RubriqueFigee[]} structure @param {Record<string, any>} contenu */
-export const rubriquesVides = (structure, contenu) => structure.filter(r => r.imprimee && !String(contenu[r.code] || '').trim()).map(r => r.titre);
+// Une rubrique qui ne contient que des puces vides (« - ») compte pour vide.
+const sansPucesVides = t => String(t || '').split('\n').filter(l => !/^\s*[-*+]?\s*$/.test(l)).join('\n').trim();
+export const rubriquesVides = (structure, contenu) => structure.filter(r => r.imprimee && !sansPucesVides(contenu[r.code])).map(r => r.titre);
 // Changer le type d'un rapport en cours (2026-11-29) : nouvelle structure (rubriques du nouveau type), texte gardé pour
 // les rubriques communes, texte de départ pour les nouvelles rubriques vides. Une rubrique qui disparaît et dont le texte
 // a été rédigé (différent de son texte de départ) est signalée dans « perdues » : son texte reste dans Contenu (caché,
@@ -224,10 +246,10 @@ export const rubriquesVides = (structure, contenu) => structure.filter(r => r.im
 /** @param {{ Structure?: any, Contenu?: any }} r @param {Ligne[]} rubNouvelles rubriques du nouveau type, dans l'ordre
  * @param {{ civilite?: any, nom?: any, prenom?: any }} v @param {Ligne[]} [toutes] toutes les rubriques (textes de départ)
  * @returns {{ Structure: string, Contenu: string, perdues: string[] }} */
-export function changerType(r, rubNouvelles, v, toutes = []) {
+export function changerType(r, rubNouvelles, v, toutes = [], grille = []) {
   const contenu = lireObjet(r.Contenu);
   const codes = new Set(rubNouvelles.map(x => String(x.Code)));
-  const depart = (/** @type {string} */ code) => { const x = toutes.find(y => String(y.Code) === code); return x ? remplirChamps(x.Texte_depart || '', v) : ''; };
+  const depart = (/** @type {string} */ code) => { const x = toutes.find(y => String(y.Code) === code); return x ? versMarkdown(remplirChamps(x.Texte_depart || '', v), x.Forme, grille) : ''; };
   const perdues = [];
   for (const x of lireStructure(r.Structure)) {
     if (codes.has(x.code)) continue;
@@ -235,7 +257,7 @@ export function changerType(r, rubNouvelles, v, toutes = []) {
     if (!t) { delete contenu[x.code]; continue; }
     if (t === depart(x.code).trim()) delete contenu[x.code]; else perdues.push(x.titre);
   }
-  for (const [k, t] of Object.entries(contenuInitial(rubNouvelles, v))) if (!String(contenu[k] || '').trim()) contenu[k] = t;
+  for (const [k, t] of Object.entries(contenuInitial(rubNouvelles, v, grille))) if (!String(contenu[k] || '').trim()) contenu[k] = t;
   return { Structure: JSON.stringify(structureDe(rubNouvelles)), Contenu: JSON.stringify(contenu), perdues };
 }
 // Phrases proposées pour une rubrique : validées (ou les siennes), filtrées par compétence et par recherche.
