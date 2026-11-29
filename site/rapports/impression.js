@@ -42,6 +42,7 @@ export const paragraphes = t => { const l = String(t || '').split(/\r?\n/).map(x
  * @property {number | string} [tailleSignature]  hauteur maximale des signatures imprimées, en mm (Parametres.taille_signature)
  * @property {{ Code?: any, Libelle?: any }[]} [grille]  compétences du type (conversion des anciennes puces en « (P1) … »)
  * @property {any} [katex]               KaTeX pour les formules (par défaut window.katex)
+ * @property {boolean} [justifie]        texte justifié (Parametres.texte_justifie = « oui ») ; sinon aligné à gauche
  */
 // « CERT. CL N · Titulaire · échelon 7 » (Rapports.Prof_statut) → grade et échelon séparés.
 /** @param {any} statut */
@@ -52,12 +53,12 @@ export function gradeEchelon(statut) {
 }
 // « L'intéressé », « L'intéressée » selon la civilité du ou de la professeur·e (APP § 11) ; sinon forme inclusive.
 /** @param {any} civilite */
-export const interesse = civilite => /^m(?:me|lle)\b/i.test(String(civilite || '').trim()) ? "L'intéressée"
+export const interesse = civilite => /^m(?:me|lle|m)\b/i.test(String(civilite || '').trim()) ? "L'intéressée"
   : /^m\.?$|^monsieur$/i.test(String(civilite || '').trim()) ? "L'intéressé" : "L'intéressé·e";
 
 // « Enseignant », « Enseignante » selon la civilité (APP § 11, même exception que `interesse`) ; sinon inclusif.
 /** @param {any} civilite */
-export const enseignant = civilite => (/^m(?:me|lle)\b/i.test(String(civilite || '').trim()) ? 'Enseignante'
+export const enseignant = civilite => (/^m(?:me|lle|m)\b/i.test(String(civilite || '').trim()) ? 'Enseignante'
   : /^m\.?$|^monsieur$/i.test(String(civilite || '').trim()) ? 'Enseignant' : 'Enseignant·e');
 // Prénom en minuscules capitalisées (« JEAN-MARC » → « Jean-Marc »), nom en capitales.
 /** @param {any} t */
@@ -74,6 +75,8 @@ export const identite = r => [String(r.Prof_civilite || '').trim(), prenomCapita
 /** @param {Record<string, any>} r ligne de Rapports (déchiffrée) @param {ContexteImpression} c @param {{ editable?: boolean, apercu?: boolean }} [o] @returns {string} */
 export function htmlImpression(r, c, o = {}) {
   const ap = !!o.apercu;
+  // Texte aligné à gauche par défaut ; justifié si Parametres.texte_justifie = « oui » (2026-11-29).
+  const aligne = c.justifie ? 'justify' : 'left';
   const ed = !!o.editable || ap;
   const contenu = lireObjet(r.Contenu);
   const rubriques = lireStructure(r.Structure).filter(x => x.imprimee !== false && (ed || String(contenu[x.code] || '').trim()));
@@ -130,17 +133,17 @@ export function htmlImpression(r, c, o = {}) {
   table.id td { border: 1px solid #000; padding: 1mm 2mm; vertical-align: top; }
   table.id td.titre { text-align: center; font-weight: 700; font-size: 14pt; text-transform: uppercase; border: 0; border-bottom: 1px solid #000; padding: 0 0 2mm; }
   .theme { text-align: right; font-weight: 700; margin: 2mm 0 4mm; }
-  .contexte { font-style: italic; white-space: pre-wrap; text-align: justify; margin: 2mm 0 0; }
+  .contexte { font-style: italic; white-space: pre-wrap; text-align: ${aligne}; margin: 2mm 0 0; }
   .contexte .ed { font-style: italic; display: block; }
   h2 { font-size: 10pt; margin: 4mm 0 1mm; }
   .rub { margin-top: 3mm; }
-  .ed { white-space: pre-wrap; text-align: justify; outline: 1px dashed #c9c9d1; outline-offset: 2px; border-radius: 2px; min-height: 1.4em; font-weight: normal; }
+  .ed { white-space: pre-wrap; text-align: ${aligne}; outline: 1px dashed #c9c9d1; outline-offset: 2px; border-radius: 2px; min-height: 1.4em; font-weight: normal; }
   .ed:hover { outline-color: #7a7a8c; } .ed:focus { outline: 2px solid #2563eb; background: #f5f8ff; }
   .ed:empty::before { content: attr(data-vide); color: #999; font-style: italic; }
   .ed.source { white-space: pre-wrap; background: #fafafa; }
   .ed.rendu { white-space: normal; cursor: text; }
-  .rendu { text-align: justify; }${CSS_RENDU}
-  p { margin: 0; text-align: justify; }
+  .rendu { text-align: ${aligne}; }${CSS_RENDU}
+  p { margin: 0; text-align: ${aligne}; }
   ul { margin: 0; padding-left: 6mm; } li { margin: 0; }
   .signatures { display: flex; justify-content: space-between; gap: 6mm; margin-top: 8mm; padding-top: 2mm; border-top: 1px solid #000;
     page-break-inside: avoid; font-size: 9.5pt; }
@@ -180,7 +183,7 @@ ${enteteUne}
     : `<td>${esc(c.titreCmi)} : ${esc(c.cmi)}</td><td>${esc(c.titreIpr)} : ${esc(c.ipr)}</td>`}</tr>
   <tr><td>Classe : ${esc(r.Classe)}</td><td>Effectif : ${esc(r.Effectif ?? '')}</td><td>Heure : ${esc(r.Heure)}</td></tr>
 </table>
-${ed ? `<div class="contexte"><span class="ed" ${o.editable ? 'contenteditable="plaintext-only" ' : ''}data-champ="Contexte" data-vide="contexte de la visite (facultatif : renouvellement, visite demandée…)">${esc(r.Contexte || '')}</span></div>`
+${ed && (o.editable || String(r.Contexte || '').trim()) ? `<div class="contexte"><span class="ed" ${o.editable ? 'contenteditable="plaintext-only" ' : ''}data-champ="Contexte" data-vide="contexte de la visite (facultatif : renouvellement, visite demandée…)">${esc(r.Contexte || '')}</span></div>`
   : String(r.Contexte || '').trim() ? `<div class="contexte">${esc(String(r.Contexte).trim())}</div>` : ''}
 ${ed ? `<div class="theme"><span class="l">Thème :</span> <span class="ed" ${o.editable ? 'contenteditable="plaintext-only" ' : ''}data-champ="Theme" data-vide="thème de la séance">${esc(r.Theme || '')}</span></div>`
   : String(r.Theme || '').trim() ? `<div class="theme"><span class="l">Thème :</span> ${esc(r.Theme)}</div>` : ''}

@@ -40,6 +40,15 @@ export function statutAffiche(p) {
 // Accord selon la civilité (exception validée à la règle « pas de calcul selon le genre ») : M. → masculin ; Mme, MM,
 // Mlle → féminin ; inconnue → forme inclusive.
 /** @param {any} civilite @param {string} m @param {string} f @param {string} i */
+// Civilité écrite dans les rapports : « MM », « MME », « Madame » → « Mme » ; « M », « MR », « Monsieur » → « M. »
+// (le fichier académique écrit « MM » pour Mme, 2026-11-29) ; autre valeur gardée telle quelle.
+/** @param {any} c */
+export function civilite(c) {
+  const t = String(c ?? '').trim();
+  if (/^(mm|mme|mme\.|madame|mlle)$/i.test(t)) return 'Mme';
+  if (/^(m|m\.|mr|mr\.|monsieur)$/i.test(t)) return 'M.';
+  return t;
+}
 export function accord(civilite, m, f, i) {
   const c = String(civilite || '').trim();
   if (/^(mme|mm|mlle|madame)\b/i.test(c)) return f;

@@ -231,7 +231,7 @@ import { initialiserGrist, lireTable, ecrire, sansChevauchement, regrouper, rele
   demandeConteneur } from '../commun/grist.js';
 import { CHIFFREMENT } from '../commun/config.js';
 import { TABLE_CHIFFREMENT, ligneChiffrementValide, lignesLisibles, tableChiffree, chiffrerActions, cleAuDemarrage, suivreCle } from '../commun/chiffrement.js';
-import { TABLE, STATUTS, typePropose, pstgHorsListe, statutAffiche, libelleStatut, ancienneForme, remettreEnForme, stagiaireDe,
+import { TABLE, STATUTS, civilite, typePropose, pstgHorsListe, statutAffiche, libelleStatut, ancienneForme, remettreEnForme, stagiaireDe,
   enteteDiscipline, disciplineCartouche, anneeScolaire, dateFr, dateIso, isoVersGrist, aujourdhuiGrist, nomFichierPdf,
   redigeParIpr, peutValiderSeul, descripteurs, rubriquesDuType, structureDe, lireStructure, lireObjet, lireListe, contenuInitial, migrerMarkdown, remplirChamps, generaliserPhrase, competenceDuPassage, rubriquesVides, phrasesPour, inserer,
   rechercher, grouperRapports, peutCreer, peutRediger, peutSoumettre, peutRelire, peutTransmettre, peutSupprimer, estAdmin,
@@ -260,6 +260,7 @@ let enteteOuvert = pref.lire('Entete', '0') === '1';            // bandeau d'en-
 let zoomApercu = Number(pref.lire('Zoom', '100')) || 100;        // zoom de l'aperçu (%)
 let renduVisible = pref.lire('Rendu', '0') === '1';               // Rédaction : rendu affiché sous chaque rubrique
 let correctionDirecte = pref.lire('Direct', '0') === '1';         // IA-IPR, rapport soumis : corriger le texte au lieu de suggérer
+const contexteOuvert = new Set();                               // rapports où « Ajouter un contexte » est coché (champ encore vide)
 let typeEnAttente = null;                                        // changement de type à confirmer : { id, code, perdues }
 const corrigesDirect = new Set();
 const typeGarde = new Set();                                     // rapports où l'on garde le type malgré l'alerte « stagiaire »                                // rapports déjà notés « corrections directes » (historique)
@@ -385,8 +386,9 @@ function afficherCreation() {
           ${cmi.map(x => `<option value="${x.id}" ${x.id === c.auteur ? 'selected' : ''}>${esc(nomFiche(x))}${x.Fonction === 'IA-IPR' ? ' (IA-IPR)' : ''}</option>`).join('')}</select></label>` : ''}
         ${(personne(c.auteur || moiPers()) || {}).Fonction === 'IA-IPR' ? `<label class="champ"><span>IA-IPR</span><div>${esc(nomPers(c.auteur || moiPers()))} <span class="muted">(rédigé seul·e : pas de relecture)</span></div><input type="hidden" id="c-valideur" value="${c.auteur || moiPers()}"></label>` : `<label class="champ"><span>IA-IPR</span><select id="c-valideur"><option value="">—</option>
           ${ipr.map(x => `<option value="${x.id}" ${x.id === c.valideur ? 'selected' : ''}>${esc(nomFiche(x))}</option>`).join('')}</select></label>`}
-        <label class="champ large"><span>Contexte de la visite (facultatif)</span><textarea id="c-contexte" rows="2" ${colonneContexte === false ? 'disabled title="Colonne Rapports.Contexte absente : Installer → « Créer la structure »"' : ''}
-          placeholder="Ex. : renouvellement de stage ; visite demandée par le chef d'établissement ; retour d'un long congé…">${esc(c.contexte || '')}</textarea></label>
+        ${colonneContexte === false ? '' : c.avecContexte ? `<label class="champ large"><span><input type="checkbox" id="c-avec-contexte" checked> Contexte de la visite</span><textarea id="c-contexte" rows="2"
+          placeholder="Ex. : renouvellement de stage ; visite demandée par le chef d'établissement ; retour d'un long congé…">${esc(c.contexte || '')}</textarea></label>`
+          : '<label class="large petit" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="c-avec-contexte"> Ajouter un contexte <span class="muted">(rare : renouvellement, visite demandée…)</span></label>'}
         <label class="champ large"><span>Thème de la séance</span><input type="text" id="c-theme" value="${esc(c.theme)}"></label>
       </div>
       ${!D.types.length ? '<div class="alerte ko">La table <strong>Types_rapport</strong> est vide (et sans doute aussi Rubriques et Phrases) : écran Installer → « Importer les données d\'exemple », qui ne remplit que les tables vides.</div>' : ''}
@@ -411,10 +413,11 @@ function afficherCreation() {
   }
   const lire = () => {
     c.typeCode = $('c-type').value; c.date = $('c-date').value; c.heure = $('c-heure').value; c.classe = $('c-classe').value;
-    c.effectif = $('c-effectif').value; c.theme = $('c-theme').value; c.contexte = $('c-contexte').value; c.valideur = Number($('c-valideur').value) || 0;
+    c.effectif = $('c-effectif').value; c.theme = $('c-theme').value; c.contexte = $('c-contexte') ? $('c-contexte').value : ''; c.valideur = Number($('c-valideur').value) || 0;
     if ($('c-auteur')) c.auteur = Number($('c-auteur').value) || 0;
   };
   $('c-type').addEventListener('change', () => { lire(); afficherCreation(); });
+  if ($('c-avec-contexte')) $('c-avec-contexte').addEventListener('change', e => { lire(); c.avecContexte = e.target.checked; if (!c.avecContexte) c.contexte = ''; afficherCreation(); if ($('c-contexte')) $('c-contexte').focus(); });
   $('c-auteur') && $('c-auteur').addEventListener('change', () => {
     lire(); const a = personne(c.auteur); if (a) c.valideur = a.Fonction === 'IA-IPR' ? a.id : a.Referent || c.valideur; afficherCreation();
   });
@@ -470,7 +473,7 @@ function analyserImport() {
   const typeCode = typeImporte(c.statut || '', i.texte);
   const cmi = trouverPersonne(c.cmi || '', D.personnes), ipr = trouverPersonne(c.ipr || '', D.personnes);
   const cands = candidatsProf({ nom: np.nom, prenom: np.prenom, uai: uai || (etab && etab.UAI) || '' }, D.profs);
-  i.f = { typeCode, civilite: np.civilite || c.civilite || '', nom: np.nom, prenom: np.prenom,
+  i.f = { typeCode, civilite: civilite(np.civilite || c.civilite || ''), nom: np.nom, prenom: np.prenom,
     statut: [c.statut, c.echelon ? `échelon ${c.echelon}` : ''].filter(Boolean).join(' · '),
     prof: cands.length === 1 ? cands[0].id : 0, uai: uai || (etab && etab.UAI) || '', etabNom: (etab && etab.Nom) || et.nom, commune: (etab && etab.Commune) || et.commune,
     date: lireDate(c.date || ''), heure: c.heure || '', classe: c.classe || '', effectif: (c.effectif || '').replace(/\D/g, ''), theme: c.theme || '',
@@ -778,9 +781,11 @@ function afficherFiche() {
       <label class="champ"><span>IA-IPR</span><div>${esc(nomPers(r.Valideur)) || '—'}</div></label>
       <label class="champ"><span>Date de la visite</span>${redige ? `<input type="date" data-champ="Date_visite" value="${esc(dateIso(r.Date_visite))}">` : `<div>${esc(dateFr(r.Date_visite))}</div>`}</label>
       ${ch('Heure', 'Heure', r.Heure)}${ch('Classe', 'Classe', r.Classe)}${ch('Effectif', 'Effectif', r.Effectif, 'inputmode="numeric"')}
-      ${colonneContexte === false ? '' : `<label class="champ large"><span>Contexte de la visite (facultatif ; imprimé en italique sous le cartouche)</span>${redige
-        ? `<textarea data-champ="Contexte" rows="2" placeholder="Ex. : renouvellement de stage ; visite demandée par le chef d'établissement ; retour d'un long congé…">${esc(r.Contexte || '')}</textarea>`
-        : `<div>${esc(r.Contexte || '') || '<span class="muted">—</span>'}</div>`}</label>`}
+      ${colonneContexte === false ? '' : String(r.Contexte || '').trim() || contexteOuvert.has(r.id)
+        ? `<label class="champ large"><span>${redige ? '<input type="checkbox" data-avec-contexte checked title="Décocher : retirer le contexte"> ' : ''}Contexte de la visite (imprimé en italique sous le cartouche)</span>${redige
+          ? `<textarea data-champ="Contexte" rows="2" placeholder="Ex. : renouvellement de stage ; visite demandée par le chef d'établissement ; retour d'un long congé…">${esc(r.Contexte || '')}</textarea>`
+          : `<div>${esc(r.Contexte || '')}</div>`}</label>`
+        : redige ? `<label class="large petit" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-avec-contexte> Ajouter un contexte <span class="muted">(rare : renouvellement, visite demandée par le chef d'établissement, retour de congé…)</span></label>` : ''}
       <div class="large">${ch('Theme', 'Thème de la séance', r.Theme)}</div>
     </div></details>
     <div class="onglets">
@@ -1164,6 +1169,12 @@ function brancherFiche(r) {
   }));
   const selType = fiche.querySelector('[data-type]');
   if (selType) selType.addEventListener('change', () => demanderType(r, selType.value));
+  fiche.querySelectorAll('[data-avec-contexte]').forEach(c => c.addEventListener('change', () => {
+    if (c.checked) { contexteOuvert.add(r.id); afficherFiche(); const t = $('fiche').querySelector('textarea[data-champ="Contexte"]'); if (t) t.focus(); return; }
+    contexteOuvert.delete(r.id);
+    if (String(r.Contexte || '').trim()) { r.Contexte = ''; noter(r.id, { Contexte: '' }); }
+    afficherFiche();
+  }));
   fiche.querySelectorAll('[data-garder-type]').forEach(b => b.addEventListener('click', () => { typeGarde.add(r.id); afficherFiche(); }));
   fiche.querySelectorAll('[data-passer-type]').forEach(b => b.addEventListener('click', () => demanderType(r, b.dataset.passerType)));
   if ($('type-ok')) $('type-ok').addEventListener('click', () => appliquerType(r, typeEnAttente.code));
@@ -1427,7 +1438,8 @@ function contexte(r) {
     ipr: nomPers(r.Valideur), titreIpr: v.Titre_signature || 'L\'IA-IPR', nomFichier: nomFichierPdf(r, a.Initiales || ''),
     logo: logoAcademie(D.params, domaineMail(D.params, D.etabs), LOGO), academie: nomAcademie(D.params),
     sansCmi: redigeParIpr(r, D.personnes), pied: D.params.pied || 'RAPPORT DE VISITE - inspection de mathématiques',
-    tailleSignature: D.params.taille_signature || 15, grille: grilleTexte(t), katex: window.katex };
+    tailleSignature: D.params.taille_signature || 15, grille: grilleTexte(t), katex: window.katex,
+    justifie: /^(oui|o|vrai|1|justifié)$/i.test(String(D.params.texte_justifie || '').trim()) };
 }
 function ouvrirOnglet(html, nom) {
   let w = null;
@@ -1479,7 +1491,9 @@ const charger = sansChevauchement(async () => {
   D.rapports = await lignesLisibles(cle, TABLE, T.Rapports.lignes, CHIFFREMENT, cacheChiffre);
   D.types = [...(T.Types_rapport.lignes || [])].sort((a, b) => (Number(a.Ordre) || 0) - (Number(b.Ordre) || 0));
   D.rubriques = T.Rubriques.lignes || []; D.phrases = T.Phrases.lignes || []; D.personnes = T.Personnes.lignes || [];
-  D.profs = T.Professeurs.lignes || []; D.etabs = T.Etablissements.lignes || []; D.competences = T.Competences_MD.lignes || [];
+  // Civilité « MM » du fichier académique (et autres variantes) écrite « Mme » partout dans les rapports.
+  for (const r of D.rapports) r.Prof_civilite = civilite(r.Prof_civilite);
+  D.profs = (T.Professeurs.lignes || []).map(p => ({ ...p, Civilite: civilite(p.Civilite) })); D.etabs = T.Etablissements.lignes || []; D.competences = T.Competences_MD.lignes || [];
   D.signatures = T.Signatures.lignes || []; D.visites = T.Visites.lignes || [];
   D.stagiaires = T.Stagiaires.erreur ? [] : T.Stagiaires.lignes || [];   // fiches du suivi PSTG (statut des stagiaires)
   colonneDiscipline = (T.Rapports.lignes || []).length ? 'Discipline' in T.Rapports.lignes[0] : colonneDiscipline;
