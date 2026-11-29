@@ -39,20 +39,24 @@
   </section>
 
   <section>
-    <h2>2. Installer depuis le dossier <code>installation/</code></h2>
-    <p class="petit">Choisir le dossier <code>installation/</code> de l'application (schéma, données d'exemple, formules).
-      Les fichiers sont lus dans ce navigateur ; rien n'est envoyé ailleurs qu'à ce document.</p>
-    <input type="file" id="dossier" webkitdirectory multiple>
+    <h2>2. Créer ou mettre à jour la structure</h2>
+    <p class="petit">Le schéma, les formules et les données d'exemple <strong>publiés avec ce site</strong> (la version
+      de l'application que vous utilisez) sont chargés d'office : rien à télécharger. Rien n'est écrit avant un clic
+      sur « Créer la structure » ; les tables et colonnes déjà là sont gardées telles quelles.</p>
+    <div class="actions"><button id="publies">Recharger les fichiers publiés</button>
+      <details class="petit"><summary>Autre version : choisir un dossier <code>installation/</code></summary>
+        <input type="file" id="dossier" webkitdirectory multiple></details></div>
+    <p class="muted petit" id="source"></p>
     <div id="analyse"></div>
   </section>
 
   <section>
     <h2>3. Règles d'accès</h2>
-    <p class="petit">D'après le schéma (dossier choisi au 2) : attribut <code>Profil</code>, règles par défaut D1 à D4, tables
+    <p class="petit">D'après le schéma (chargé au 2) : attribut <code>Profil</code>, règles par défaut D1 à D4, tables
       d'administration, matrice de chaque table de données, puis les règles déclarées (<code>regles</code> de
       <code>schema.json</code>). Rien n'est écrit si le document a déjà ses propres règles. Grist recharge l'écran après
       chaque écriture : l'installation reprend seule.</p>
-    <div id="regles"><p class="muted petit">Choisir d'abord le dossier <code>installation/</code> (2).</p></div>
+    <div id="regles"><p class="muted petit">Chargement du schéma (2)…</p></div>
   </section>
 
   <section>
@@ -291,6 +295,19 @@ async function verifier() {
 
 // --- 2. Installation ---
 let F = null, schema = null, plan = null, csv = {};
+// Fichiers publiés avec le site (../installation/fichiers.json, produit par scripts/schema.js doc) → mêmes fichiers
+// qu'un dossier installation/ choisi sur le poste.
+async function chargerPublies() {
+  const rep = await fetch(new URL('../installation/fichiers.json', location.href), { cache: 'no-store' });
+  if (!rep.ok) throw new Error(`fichiers publiés introuvables (${rep.status})`);
+  const p = await rep.json();
+  const fichiers = [new File([p.schema], 'schema.json'),
+    ...Object.entries(p.formules || {}).map(([n, t]) => new File([t], n)),
+    ...Object.entries(p.csv || {}).map(([n, t]) => new File([t], n))];
+  F = rangerFichiers(fichiers);
+  $('source').textContent = `Fichiers : publiés avec ce site (structure ${p.version || '?'}).`;
+  await analyser();
+}
 const lireTexte = async f => decoderTexte(new Uint8Array(await f.arrayBuffer())).texte;
 async function analyser() {
   if (!F.schema) { $('analyse').innerHTML = '<div class="alerte ko">Pas de schema.json : choisir le dossier installation/ de l\'application.</div>'; return; }
@@ -519,7 +536,9 @@ if (await initialiserGrist()) {
     toast(ok ? 'Rapport copié' : 'Copie refusée par le navigateur : le texte est sélectionné, faire ⌘C (ou Ctrl+C)', !ok);
   });
   $('analyser').addEventListener('click', () => analyserDocument().catch(e => toast(texteErreur(e), true)));
-  $('dossier').addEventListener('change', e => { F = rangerFichiers([...e.target.files]); analyser().catch(x => toast(texteErreur(x), true)); });
+  $('dossier').addEventListener('change', e => { F = rangerFichiers([...e.target.files]); $('source').textContent = 'Fichiers : dossier choisi sur ce poste.'; analyser().catch(x => toast(texteErreur(x), true)); });
+  $('publies').addEventListener('click', () => chargerPublies().catch(x => toast(texteErreur(x), true)));
+  chargerPublies().catch(() => { $('source').textContent = 'Fichiers publiés introuvables : choisir le dossier installation/ (Autre version).'; });
 }
 </script>
 </body>

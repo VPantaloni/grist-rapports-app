@@ -143,8 +143,14 @@
     padding: 6px 0; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
   .barre-md > button, .barre-md .barre-maths button { padding: 2px 9px; font-size: 13px; min-width: 30px; }
   .barre-md .barre-maths { display: contents; }
-  .barre-md .aide-maths { font-size: 12px; } .barre-md .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
-  .barre-md label { font-size: 12px; display: inline-flex; gap: 4px; align-items: center; margin-left: auto; }
+  .barre-md .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
+  .barre-md .aide-maths { font-size: 12px; flex-basis: auto; position: relative; }
+  .barre-md .aide-maths[open] p { position: absolute; z-index: 5; top: 100%; left: 0; width: 380px; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+  .barre-md .voir-rendu { font-size: 12px; display: inline-flex; gap: 4px; align-items: center; margin-left: auto; white-space: nowrap; }
+  .barre-md #redac-plein, .barre-md #redac-ecran { font-weight: 600; }
+  body.fenetre-redaction #fiche { padding: 0 16px; } body.fenetre-redaction #corps { max-width: 1200px; }
+  .barre-md .aide-maths summary { font-size: 0; } .barre-md .aide-maths summary::after { content: 'Aide'; font-size: 12px; }
   .rendu-rub { border: 1px dashed var(--border); border-radius: 4px; padding: 6px 10px; margin-top: 4px; font-size: 14px; background: var(--bg2); }
   .rendu-rub:empty { display: none; }
   .lu.rendu { white-space: normal; }
@@ -242,7 +248,11 @@ const pref = preferences('Rapports');
 // --- État ---
 const D = { rapports: [], types: [], rubriques: [], phrases: [], personnes: [], profs: [], etabs: [], params: {}, competences: [], signatures: [], visites: [] };
 let moi = null, droits = droitsTable(null, TABLE);
-let sel = Number(pref.lire('Sel', '0')) || 0;
+// Fenêtre de rédaction plein écran (…/rapports/?redaction=<id>, ouverte par « ⛶ Plein écran ») : ce seul rapport,
+// onglet Rédaction ; l'accès à Grist vient de la fenêtre qui l'a ouverte (commun/grist.js, fenetreOuvrante).
+const FENETRE = Number(new URLSearchParams(location.search).get('redaction')) || 0;
+let fenetreRedac = null, fenetreRedacId = 0, guetFenetre = 0;   // fenêtre de rédaction ouverte d'ici
+let sel = FENETRE || Number(pref.lire('Sel', '0')) || 0;
 let importation = null;  // ancien rapport collé : { etape: 'coller' | 'verifier', texte, f (champs), blocs, codes, alertes }
 let creation = null;     // { q, uai, prof, typeCode, date, heure, classe, effectif, theme, valideur, auteur, visite }
 let onglet = 'redaction';
@@ -272,7 +282,7 @@ const typeDe = r => D.types.find(t => t.id === r.Type) || {};
 const moiPers = () => (moi && moi.Personne) || 0;
 const initialesMoi = () => { const p = personne(moiPers()); return (p && p.Initiales) || ''; };
 const rapportSel = () => D.rapports.find(r => r.id === sel);
-function choisir(id) { if (id !== sel) scrollApercu = 0; sel = id; pref.ecrire('Sel', String(id)); }
+function choisir(id) { if (id !== sel) scrollApercu = 0; sel = id; if (!FENETRE) pref.ecrire('Sel', String(id)); }
 // Liste de gauche : repliée dès qu'on ouvre ou crée un rapport ; « » » la déplie.
 function replier(oui) { $('menu').classList.toggle('replie', oui); }
 // Onglet ouvert d'office pour un rapport : Positionnement d'abord (PSTG, MD) tant qu'il n'est pas complet.
@@ -681,9 +691,29 @@ const barreRedaction = () => `<div class="barre-md" role="toolbar" aria-label="M
   <button type="button" data-md-outil="italique" title="Italique : *texte* (Ctrl/Cmd + I)"><em>I</em></button>
   <button type="button" data-md-outil="puces" title="Puces : « - » en début de ligne (lignes sélectionnées)">• Puces</button>
   <span class="sep"></span>${barreMaths()}
-  <label><input type="checkbox" id="voir-rendu" ${renduVisible ? 'checked' : ''}> Voir le rendu</label>
-  <button type="button" id="redac-plein" title="${document.body.classList.contains('redac-plein') ? 'Quitter le plein écran (Échap)' : 'Rédiger en plein écran : seulement les rubriques et les phrases types'}">${document.body.classList.contains('redac-plein') ? '✕ Quitter' : '⛶ Plein écran'}</button>
+  <label class="voir-rendu"><input type="checkbox" id="voir-rendu" ${renduVisible ? 'checked' : ''}> Voir le rendu</label>
+  ${FENETRE ? `<button type="button" id="redac-ecran" class="primary" title="Plein écran du navigateur (Échap pour en sortir)">${document.fullscreenElement ? '⤡ Réduire' : '⛶ Plein écran'}</button>
+    <button type="button" id="redac-fermer" title="Fermer cette fenêtre (tout est enregistré)">✕ Fermer</button>`
+  : document.body.classList.contains('redac-plein') ? '<button type="button" id="redac-plein" class="primary" title="Quitter le plein écran (Échap)">✕ Quitter</button>'
+  : '<button type="button" id="redac-plein" class="primary" title="Rédiger dans une fenêtre à part, sur tout l\'écran : seulement les rubriques, la barre et les phrases types">⛶ Plein écran</button>'}
 </div>`;
+// « ⛶ Plein écran » : une fenêtre à part, de la taille de l'écran (sans Grist ni menus), qui rédige ce rapport ; ici, un
+// avis tant qu'elle est ouverte, puis relecture à sa fermeture. Fenêtre bloquée : le widget seul passe en plein écran.
+function ouvrirFenetreRedaction(r) {
+  const l = screen.availWidth || 1280, h = screen.availHeight || 800;
+  let w = null;
+  try { w = window.open(`${location.pathname}?redaction=${r.id}`, `rapports-redaction-${r.id}`, `popup=yes,left=0,top=0,width=${l},height=${h}`); } catch (e) { w = null; }
+  if (!w) { toast('Fenêtre bloquée par le navigateur : plein écran dans le widget (autoriser les fenêtres surgissantes pour ce site).', true); redactionPlein(true); return; }
+  fenetreRedac = w; fenetreRedacId = r.id;
+  clearInterval(guetFenetre);
+  guetFenetre = setInterval(async () => {
+    if (fenetreRedac && !fenetreRedac.closed) return;
+    clearInterval(guetFenetre); fenetreRedac = null; fenetreRedacId = 0;
+    await relireSansCache(charger); afficherFiche();
+  }, 800);
+  afficherFiche();
+}
+const redactionAilleurs = r => !FENETRE && fenetreRedac && !fenetreRedac.closed && fenetreRedacId === r.id;
 function redactionPlein(oui) {
   document.body.classList.toggle('redac-plein', oui);
   try {
@@ -694,7 +724,8 @@ function redactionPlein(oui) {
 }
 
 function afficherFiche() {
-  if (importation || creation || !rapportSel() || onglet !== 'redaction') document.body.classList.remove('redac-plein');
+  if (FENETRE) onglet = 'redaction';
+  else if (importation || creation || !rapportSel() || onglet !== 'redaction') document.body.classList.remove('redac-plein');
   if (importation) return afficherImport();
   if (creation) return afficherCreation();
   const r = rapportSel();
@@ -709,6 +740,7 @@ function afficherFiche() {
     return;
   }
   const t = typeDe(r);
+  if (FENETRE) document.title = `Rédaction — ${[r.Prof_nom, r.Prof_prenom].filter(Boolean).join(' ')}`;
   const redige = peutRediger(droits, moi, r) && !masque();
   const majC = redige ? majCartouche(r) : {};
   if (Object.keys(majC).length) { Object.assign(r, majC); noter(r.id, majC); }
@@ -764,7 +796,10 @@ function afficherFiche() {
         <label>Zoom <select id="zoom">${[70, 85, 100, 115, 130].map(z => `<option value="${z}" ${z === zoomApercu ? 'selected' : ''}>${z} %</option>`).join('')}</select></label>
         <button id="plein" title="${pleinEcran ? 'Revenir à la fiche (Échap)' : 'Aperçu sur tout l\'écran'}">${pleinEcran ? '✕ Quitter le plein écran' : '⛶ Plein écran'}</button></div>
       <iframe id="apercu" aria-label="Aperçu du rapport"></iframe></div>`
-      : onglet === 'md' ? corpsPositionnement(r, t, redige) : onglet === 'historique' ? corpsHistorique(r) : `${redige || relit ? barreRedaction() : ''}${relPossible ? `<div class="legende">${basculeRelecture(direct)}<span class="muted">${direct
+      : onglet === 'md' ? corpsPositionnement(r, t, redige) : onglet === 'historique' ? corpsHistorique(r) : redactionAilleurs(r) ? `<div class="alerte" style="margin-top:10px">⛶ La rédaction de ce rapport est ouverte dans une
+        <strong>fenêtre à part</strong> : tout y est enregistré au fil de la frappe. Cette page se met à jour quand vous la fermez.
+        <div class="actions"><button id="redac-montrer" class="primary">Afficher la fenêtre de rédaction</button><button id="redac-rapatrier">La fermer et rédiger ici</button></div></div>`
+      : `${redige || relit ? barreRedaction() : ''}${relPossible ? `<div class="legende">${basculeRelecture(direct)}<span class="muted">${direct
       ? 'Correction directe : vos modifications <strong>remplacent</strong> le texte du ou de la CMi (vos suggestions en attente y sont reprises) ; notées dans l\'historique.'
       : 'Suggestions : le ou la CMi les accepte ou les refuse ; elles s\'appliquent si vous validez.'}</span></div>` : ''}${direct ? '' : legendeRelecture(bilanRel, relit, repond)}${structure.map(x => { const n = rel[x.code] || { c: '' }; return `
       <div class="rubrique" data-rubrique="${esc(x.code)}">
@@ -1106,7 +1141,19 @@ function brancherFiche(r) {
   const bm = fiche.querySelector('.barre-md .barre-maths');
   if (bm) brancherBarreMaths(bm, champ);
   if ($('voir-rendu')) $('voir-rendu').addEventListener('change', e => { renduVisible = e.target.checked; pref.ecrire('Rendu', renduVisible ? '1' : '0'); afficherFiche(); });
-  if ($('redac-plein')) $('redac-plein').addEventListener('click', async () => { await envoyer(); redactionPlein(!document.body.classList.contains('redac-plein')); });
+  if ($('redac-plein')) $('redac-plein').addEventListener('click', async () => {
+    await envoyer();
+    if (document.body.classList.contains('redac-plein')) redactionPlein(false); else ouvrirFenetreRedaction(r);
+  });
+  if ($('redac-ecran')) $('redac-ecran').addEventListener('click', async () => {
+    try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* refusé */ }
+    afficherFiche();
+  });
+  if ($('redac-fermer')) $('redac-fermer').addEventListener('click', async () => { await envoyer(); window.close(); });
+  if ($('redac-montrer')) $('redac-montrer').addEventListener('click', () => { try { fenetreRedac.focus(); } catch (e) { /* fermée */ } });
+  if ($('redac-rapatrier')) $('redac-rapatrier').addEventListener('click', async () => {
+    try { if (fenetreRedac.envoyerTout) await fenetreRedac.envoyerTout(); fenetreRedac.close(); } catch (e) { /* déjà fermée */ }
+  });
   // Rendu sous la rubrique, à jour pendant la frappe.
   fiche.querySelectorAll('textarea[data-texte], textarea[data-sugg]').forEach(t => t.addEventListener('input', () => {
     const d = fiche.querySelector(`[data-rendu="${CSS.escape(t.dataset.texte || t.dataset.sugg)}"]`);
@@ -1272,7 +1319,7 @@ function ouvrirMaPhrase(r, code, passage) {
 function afficherPhrases() {
   const r = rapportSel();
   const panneau = $('phrases');
-  if (!r || creation || onglet !== 'redaction' || !peutRediger(droits, moi, r) || masque()) { panneau.hidden = true; return; }
+  if (!r || creation || onglet !== 'redaction' || !peutRediger(droits, moi, r) || masque() || redactionAilleurs(r)) { panneau.hidden = true; return; }
   panneau.hidden = false;
   const code = rubriqueActive || (lireStructure(r.Structure)[0] || {}).code || '';
   const rub = D.rubriques.find(x => x.Code === code);
@@ -1439,7 +1486,7 @@ const charger = sansChevauchement(async () => {
   colonneContexte = (T.Rapports.lignes || []).length ? 'Contexte' in T.Rapports.lignes[0] : null;
   D.params = Object.fromEntries((T.Parametres.lignes || []).map(p => [String(p.Cle || ''), String(p.Valeur ?? '')]));
   moi = identifierMoi(T.Utilisateurs.lignes).moi;
-  bienvenue('rapports', profilDe(moi));
+  if (!FENETRE) bienvenue('rapports', profilDe(moi));
   droits = droitsTable(moi, TABLE);
   if (sel && !D.rapports.some(x => x.id === sel)) choisir(0);
   const demande = demandeConteneur();   // venue du Plan d'inspection, prise une seule fois
@@ -1519,10 +1566,18 @@ if (await initialiserGrist()) {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); envoyer(); }
     if (e.key === 'Escape' && creation && !$('dlg-signature').open) { creation = null; afficherFiche(); }
     if (e.key === 'Escape' && pleinEcran && !$('dlg-note').open) basculerPlein(false);
-    if (e.key === 'Escape' && document.body.classList.contains('redac-plein') && !document.querySelector('dialog[open]')) redactionPlein(false);
+    if (e.key === 'Escape' && !FENETRE && document.body.classList.contains('redac-plein') && !document.querySelector('dialog[open]')) redactionPlein(false);
   });
-  // Sortie du plein écran du navigateur (Échap) : la rédaction plein écran se referme aussi.
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('redac-plein')) redactionPlein(false); });
+  // Sortie du plein écran du navigateur (Échap) : la rédaction plein écran dans le widget se referme aussi ; dans la
+  // fenêtre de rédaction, le bouton change seulement de libellé.
+  document.addEventListener('fullscreenchange', () => {
+    if (FENETRE) { afficherFiche(); return; }
+    if (!document.fullscreenElement && document.body.classList.contains('redac-plein')) redactionPlein(false);
+  });
+  if (FENETRE) {
+    document.body.classList.add('redac-plein', 'fenetre-redaction'); replier(true);
+    window.envoyerTout = envoyer;   // la fenêtre qui l'a ouverte enregistre avant de la fermer
+  }
   document.head.insertAdjacentHTML('beforeend', `<style>${CSS_RENDU}</style>`);
   window.addEventListener('beforeunload', () => { if (brouillon) envoyer(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) envoyer(); else planifier(); });

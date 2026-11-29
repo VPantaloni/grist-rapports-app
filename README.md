@@ -444,8 +444,8 @@ garde l'histoire), tables de paramétrage (`Types_rapport`, `Rubriques`, `Phrase
 ## 4. Installation manuelle
 
 Avec le widget **Installer** (`…/installer/`, accès complet) dans un document vide : « Vérifier ce Grist », puis
-« Créer la structure » d'après le dossier `installation/`
-([installation.zip](https://forge.apps.education.fr/widget/grist-rapports-app/-/archive/main/grist-rapports-app-main.zip?path=installation)),
+« Créer la structure » (schéma, formules et données d'exemple publiés avec le site, `site/installation/fichiers.json`,
+chargés d'office ; un autre dossier `installation/` peut être choisi),
 « Importer les données d'exemple » pour essayer, « Écrire les règles d'accès ». Ajouter ensuite la page **Application**
 (§ 6) et sa propre ligne dans `Utilisateurs`. Pièges : `Moi` = colonne **formule** `True` (Booléen) ; délier
 l'identifiant du libellé avant de changer un libellé.

@@ -5,11 +5,22 @@ import { columnsToRows } from './donnees.js';
 import { message, toast } from './interface.js';
 import { journaliser, messageSimple } from './journal.js';
 
+// Fenêtre ouverte par un écran du même site (ex. rédaction plein écran des Rapports, window.open) : son ouvreur, qui
+// lui prête l'accès à Grist (relais du conteneur, ou API Grist de l'écran) ; null sinon.
+/** @returns {any} */
+export function fenetreOuvrante() {
+  try {
+    const o = window.opener;
+    return o && o !== window && o.location.origin === location.origin && (o.grist || o.parent.appHote) ? o : null;
+  } catch (e) { return null; }   // ouvreur d'un autre site
+}
 // Relais du conteneur app/ (même site), ou null : page Grist seule, où le parent est d'un autre site (accès refusé).
+// Fenêtre ouverte par un écran du conteneur : le relais de ce conteneur.
 /** @returns {AppHote | null} */
 export function hote() {
-  try { return (window.parent !== window && window.parent.appHote) || null; }
-  catch (e) { return null; }
+  try { if (window.parent !== window && window.parent.appHote) return window.parent.appHote; } catch (e) { /* autre site */ }
+  const o = fenetreOuvrante();
+  try { return (o && o.parent !== o && o.parent.appHote) || null; } catch (e) { return null; }
 }
 
 /** @param {string} src @returns {Promise<void>} */
@@ -37,6 +48,8 @@ export function origineGrist() {
 export async function chargerApiGrist() {
   const h = hote();
   if (h) { window.grist = h.api(window); return true; }
+  const o = fenetreOuvrante();
+  if (o && o.grist) { window.grist = o.grist; return true; }   // écran affiché seul dans Grist : son API
   const origines = [origineGrist(), 'https://grist.numerique.gouv.fr', 'https://docs.getgrist.com'].filter(Boolean);
   for (const o of [...new Set(origines)]) {
     try { await chargerScript(o + '/grist-plugin-api.js'); return true; } catch (e) { /* origine suivante */ }
@@ -48,7 +61,7 @@ export async function chargerApiGrist() {
 // sans appeler grist.ready) ; sinon renvoie true. window.__GRIST_MOCK__ : tests avec une fausse API.
 /** @returns {Promise<boolean>} */
 export async function initialiserGrist() {
-  if (window.self === window.top && !window.__GRIST_MOCK__) {
+  if (window.self === window.top && !window.__GRIST_MOCK__ && !fenetreOuvrante()) {
     message('Ce widget s\'utilise dans Grist : vue « Personnalisé » → URL personnalisée.', true);
     return false;
   }

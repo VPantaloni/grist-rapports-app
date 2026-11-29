@@ -73,9 +73,6 @@
 
 <h3>Sans le modèle (document vide)</h3>
 <ol>
-  <li>Télécharger le dossier d'installation :
-    <a href="https://forge.apps.education.fr/widget/grist-rapports-app/-/archive/main/grist-rapports-app-main.zip?path=installation">installation.zip</a>,
-    puis le décompresser.</li>
   <li>Dans Grist, créer un <strong>document vide</strong>. Ajouter une page : <strong>Nouveau → Ajouter une page →
     Widget personnalisé</strong>, adresse <code>https://widget.forge.apps.education.fr/grist-rapports-app/installer/</code>.
     Puis, dans le panneau de droite → onglet <strong>Widget</strong> → <strong>Niveau d'accès</strong> : choisir
@@ -83,8 +80,9 @@
   <li>Dans ce widget « Installer » :
     <ol>
       <li><strong>Vérifier ce Grist</strong> ;</li>
-      <li><strong>Installer depuis le dossier</strong> : choisir le dossier <code>installation</code> décompressé →
-        « Créer la structure » (tables, colonnes, formules), puis, pour essayer, « Importer les données d'exemple » ;</li>
+      <li><strong>Créer ou mettre à jour la structure</strong> : les fichiers d'installation publiés avec le site sont
+        chargés d'office (rien à télécharger) → « Créer la structure » (tables, colonnes, formules), puis, pour essayer,
+        « Importer les données d'exemple » ;</li>
       <li><strong>Règles d'accès</strong> : « Écrire les règles d'accès » (qui voit et modifie quoi, selon le rôle).</li>
     </ol></li>
   <li>Ajouter la page <strong>Application</strong> : widget personnalisé
@@ -146,8 +144,8 @@
   <li><strong>Les écrans se mettent à jour seuls</strong> : ils sont lus sur la forge à chaque ouverture. La date de
     version est affichée en bas du bandeau de l'Accueil.</li>
   <li><strong>Quand une version ajoute une colonne</strong> : Administration → Contrôles (et « Premier démarrage »)
-    signale « Structure du document à mettre à jour ». Télécharger le nouveau <code>installation.zip</code>, ouvrir la
-    page Installer → « Créer la structure » : elle n'ajoute que ce qui manque, ne supprime rien. Puis, si demandé,
+    signale « Structure du document à mettre à jour ». Ouvrir la page Installer (les fichiers de la
+    nouvelle version y sont chargés d'office) → « Créer la structure » : elle n'ajoute que ce qui manque, ne supprime rien. Puis, si demandé,
     « Ajouter les règles manquantes » (volet 3) et Administration → Permissions → « Appliquer les droits par défaut ».</li>
   <li>Ce qui change d'une version à l'autre : <a href="https://forge.apps.education.fr/widget/grist-rapports-app/-/commits/main">historique du projet</a>.</li>
   <li>Avant toute mise à jour de structure : <a href="#sauvegarde">sauvegarder</a>.</li>
