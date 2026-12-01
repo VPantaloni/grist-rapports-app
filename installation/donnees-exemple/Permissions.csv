@@ -28,7 +28,7 @@ IA-IPR,Rubriques,Oui,Oui,Oui,Oui
 IA-IPR,Phrases,Oui,Oui,Oui,Oui
 IA-IPR,Competences_MD,Oui,Oui,Oui,Oui
 IA-IPR,Parametres,Oui,Non,Oui,Non
-IA-IPR,Rapports,Oui,Oui,Oui,Non
+IA-IPR,Rapports,Oui,Oui,Oui,Limité
 IA-IPR,Signatures,Limité,Limité,Limité,Limité
 IA-IPR,Visites,Oui,Oui,Oui,Oui
 IA-IPR,Maitres_delegues,Oui,Oui,Oui,Oui

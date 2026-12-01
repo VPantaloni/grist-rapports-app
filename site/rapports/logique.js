@@ -373,8 +373,18 @@ export const peutTransmettre = (droits, moi, r) => droits.M === 'Oui' && (estAdm
 /** @param {DroitsTable | { C: string }} droits @param {Ligne | null | undefined} moi */
 export const peutImporter = (droits, moi) => droits.C === 'Oui' && (estAdmin(moi) || estIpr(moi));
 /** @param {DroitsTable | { S: string }} droits @param {Ligne | null | undefined} moi @param {Ligne} r */
-export const peutSupprimer = (droits, moi, r) => droits.S === 'Oui'
-  || (droits.S === 'Limité' && !!personne(moi) && r.Auteur === personne(moi) && r.Statut === 'Brouillon');
+// Suppression (même condition que la règle d'accès Rapports:S:Limité, 2026-12-01) : CMi, ses brouillons ; IA-IPR, ses
+// rapports et ceux de ses CMi (dont il ou elle est référent·e ou valideur·e), tant qu'ils ne sont pas transmis.
+/** @param {any} droits @param {any} moi @param {Ligne} r @param {Ligne[]} [personnes] */
+export function peutSupprimer(droits, moi, r, personnes = []) {
+  if (droits.S === 'Oui') return true;
+  const p = personne(moi);
+  if (droits.S !== 'Limité' || !p) return false;
+  if (r.Auteur === p && r.Statut === 'Brouillon') return true;
+  if (!estIpr(moi) || r.Statut === 'Transmis') return false;
+  const auteur = personnes.find(x => x.id === r.Auteur);
+  return r.Auteur === p || r.Valideur === p || (!!auteur && auteur.Referent === p);
+}
 
 // --- Historique ---
 

@@ -947,7 +947,7 @@ function boutons(r) {
     b.push(`<button id="b-mail" title="Ouvrir la messagerie : secrétariat, copies ; joindre le PDF enregistré">✉ Préparer le mail</button>`);
     b.push(`<button id="b-transmis"${inactif} title="Marquer le rapport comme transmis au secrétariat (double clic)">Marquer transmis</button>`);
   }
-  if (peutSupprimer(droits, moi, r)) b.push('<button id="b-supprimer" class="danger" title="Supprimer ce rapport (double clic)">Supprimer</button>');
+  if (peutSupprimer(droits, moi, r, D.personnes)) b.push('<button id="b-supprimer" class="danger" title="Supprimer ce rapport (double clic)">Supprimer</button>');
   return b.join('');
 }
 

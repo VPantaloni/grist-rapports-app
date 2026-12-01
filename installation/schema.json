@@ -2179,9 +2179,9 @@
     },
     {
       "table": "Rapports",
-      "condition": "user.Profil and \"Rapports:S:Limité\" in user.Profil.Droits and rec.Auteur == user.Profil.Personne and rec.Statut == \"Brouillon\"",
+      "condition": "user.Profil and \"Rapports:S:Limité\" in user.Profil.Droits and ((rec.Auteur == user.Profil.Personne and rec.Statut == \"Brouillon\") or (\"IA-IPR\" in user.Profil.Roles and rec.Statut != \"Transmis\" and (rec.Auteur == user.Profil.Personne or rec.Valideur == user.Profil.Personne or rec.Auteur.Referent == user.Profil.Personne)))",
       "droits": "+D",
-      "libelle": "Rapports : supprimer ses brouillons (Limité)"
+      "libelle": "Rapports : supprimer ses brouillons ; IA-IPR : ses rapports et ceux de ses CMi, avant transmission (Limité)"
     },
     {
       "table": "Signatures",
