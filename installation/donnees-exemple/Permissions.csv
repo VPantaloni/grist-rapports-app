@@ -49,7 +49,7 @@ CMi,Rubriques,Oui,Non,Non,Non
 CMi,Phrases,Oui,Limité,Limité,Limité
 CMi,Competences_MD,Oui,Non,Non,Non
 CMi,Parametres,Oui,Non,Non,Non
-CMi,Rapports,Oui,Limité,Limité,Limité
+CMi,Rapports,Limité,Limité,Limité,Limité
 CMi,Signatures,Limité,Limité,Limité,Limité
 CMi,Visites,Limité,Non,Limité,Non
 CMi,Maitres_delegues,Non,Non,Non,Non

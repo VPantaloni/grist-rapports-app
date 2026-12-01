@@ -43,6 +43,15 @@ export function message(t, erreur = false) {
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let minuterieToast;
 /** @param {string} t @param {boolean} [erreur] */
+// Messagerie (lien mailto:) ouverte dans un nouvel onglet : jamais dans le widget ni dans la page Grist (un webmail
+// déclaré comme messagerie refuse d'être affiché dans un cadre : page noire, 2026-12-01).
+/** @param {string} lien */
+export function ouvrirMessagerie(lien) {
+  const a = document.createElement('a');
+  a.href = lien; a.target = '_blank'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
 export function toast(t, erreur = false) {
   const el = element('toast', 'status');
   el.textContent = t;

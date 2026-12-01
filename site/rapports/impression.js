@@ -133,6 +133,13 @@ export function htmlImpression(r, c, o = {}) {
   table.id td { border: 1px solid #000; padding: 1mm 2mm; vertical-align: top; }
   table.id td.titre { text-align: center; font-weight: 700; font-size: 14pt; text-transform: uppercase; border: 0; border-bottom: 1px solid #000; padding: 0 0 2mm; }
   .theme { text-align: right; font-weight: 700; margin: 2mm 0 4mm; }
+  /* Saut de page avant une rubrique (Structure : saut, 2026-12-01) ; à l'écran (aperçu), un filet pointillé. */
+  .rub.saut { break-before: page; page-break-before: always; }
+  @media screen { .rub.saut { border-top: 2px dashed #a78bdb; padding-top: 2mm; margin-top: 4mm; position: relative; }
+    .rub.saut::before { content: 'saut de page'; position: absolute; top: -2.6mm; right: 0; font-size: 7pt; color: #7c4dcc; background: #fff; padding: 0 1mm; } }
+  .rub { position: relative; } .bt-saut { position: absolute; left: -22mm; top: 0; font: 7pt sans-serif; color: #7c4dcc; background: #f5f0ff;
+    border: 1px solid #d8c8f5; border-radius: 3px; padding: 0 1mm; cursor: pointer; opacity: .25; } .rub:hover > .bt-saut { opacity: 1; }
+  @media print { .bt-saut { display: none; } }
   .contexte { font-style: italic; white-space: pre-wrap; text-align: ${aligne}; margin: 2mm 0 0; }
   .contexte .ed { font-style: italic; display: block; }
   h2 { font-size: 10pt; margin: 4mm 0 1mm; }
@@ -187,7 +194,7 @@ ${ed && (o.editable || String(r.Contexte || '').trim()) ? `<div class="contexte"
   : String(r.Contexte || '').trim() ? `<div class="contexte">${esc(String(r.Contexte).trim())}</div>` : ''}
 ${ed ? `<div class="theme"><span class="l">Thème :</span> <span class="ed" ${o.editable ? 'contenteditable="plaintext-only" ' : ''}data-champ="Theme" data-vide="thème de la séance">${esc(r.Theme || '')}</span></div>`
   : String(r.Theme || '').trim() ? `<div class="theme"><span class="l">Thème :</span> ${esc(r.Theme)}</div>` : ''}
-${rubriques.map(x => `<div class="rub"${ap ? ` data-rub="${esc(x.code)}"` : ''}>${titreImprime(x) ? `<h2>${esc(x.titre)}</h2>` : ''}${bloc(x)}${ap ? '<div class="notes"></div>' : ''}</div>`).join('\n')}
+${rubriques.map((x, i) => `<div class="rub${x.saut && i ? ' saut' : ''}"${ap ? ` data-rub="${esc(x.code)}"` : ''}>${ap && i && o.sauts ? `<button class="bt-saut" data-saut="${esc(x.code)}" title="${x.saut ? 'Retirer le saut de page avant cette rubrique' : 'Commencer cette rubrique sur une nouvelle page'}">${x.saut ? '✕ saut de page' : '↧ saut de page'}</button>` : ''}${titreImprime(x) ? `<h2>${esc(x.titre)}</h2>` : ''}${bloc(x)}${ap ? '<div class="notes"></div>' : ''}</div>`).join('\n')}
 <div class="signatures">
   <div class="s"><div class="t">Pris connaissance le,</div><div class="t">${esc(interesse(r.Prof_civilite))} :</div></div>
   ${c.sansCmi ? '' : sig(c.titreCmi, r.Signature_cmi)}

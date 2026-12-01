@@ -98,6 +98,10 @@
   #note-q { margin: 6px 0; padding: 6px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); font-style: italic; max-height: 120px; overflow: auto; white-space: pre-wrap; }
   #note-c { width: 100%; }
   .legende { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 12px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; }
+  .etapes-nuage { padding-left: 18px; } .etapes-nuage li { margin: 10px 0; } #dlg-nuage { max-width: 640px; }
+  .saut-page { margin: 10px 0 -4px; border-top: 1px dashed var(--border); font-size: 11px; color: var(--muted); text-align: right; }
+  .saut-page.actif { border-top: 2px dashed var(--accent); color: var(--accent); }
+  .saut-page label { display: inline-flex; gap: 4px; align-items: center; background: var(--bg); padding: 0 4px; position: relative; top: -9px; cursor: pointer; }
   .relecteurs summary { cursor: pointer; font-size: 13px; } .liste-relecteurs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 13px; }
   .bascule { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex: none; }
   .bascule button { border: 0; border-radius: 0; padding: 3px 10px; font-size: 12px; background: transparent; }
@@ -208,6 +212,11 @@
   <textarea id="note-c" rows="4" placeholder="Commentaire, visible du ou de la CMi"></textarea>
   <div class="actions"><button id="note-ok" class="primary">Enregistrer</button><button id="note-annuler">Annuler</button></div>
 </dialog>
+<dialog id="dlg-nuage" aria-labelledby="nuage-titre">
+  <h2 id="nuage-titre">Déposer le PDF dans le nuage</h2>
+  <div id="nuage-corps"></div>
+  <div class="actions"><button id="nuage-fermer">Fermer</button></div>
+</dialog>
 <dialog id="dlg-maphrase" aria-labelledby="mp-titre">
   <h2 id="mp-titre">Ajouter à mes phrases</h2>
   <div id="mp-corps"></div>
@@ -227,15 +236,15 @@ import { logoAcademie, domaineMail, nomAcademie } from '../commun/academie.js';
 import { LOGO } from './logo.js';
 import { liste, nomFiche, norm } from '../commun/donnees.js';
 import { identifierMoi, droitsTable } from '../commun/droits.js';
-import { $, esc, message, toast, installerBulles, preferences, boutonConfirmation } from '../commun/interface.js';
+import { $, esc, message, toast, ouvrirMessagerie, installerBulles, preferences, boutonConfirmation } from '../commun/interface.js';
 import { initialiserGrist, lireTable, ecrire, sansChevauchement, regrouper, relectureReguliere, relireSansCache, detecteurChangement,
   demandeConteneur } from '../commun/grist.js';
 import { CHIFFREMENT } from '../commun/config.js';
 import { TABLE_CHIFFREMENT, ligneChiffrementValide, lignesLisibles, tableChiffree, chiffrerActions, cleAuDemarrage, suivreCle } from '../commun/chiffrement.js';
 import { TABLE, STATUTS, civilite, typePropose, pstgHorsListe, statutAffiche, libelleStatut, ancienneForme, remettreEnForme, stagiaireDe,
   enteteDiscipline, disciplineCartouche, anneeScolaire, dateFr, dateIso, isoVersGrist, aujourdhuiGrist, nomFichierPdf,
-  redigeParIpr, rapportIprDAutrui, estRelecteurInvite, peutValiderSeul, descripteurs, rubriquesDuType, structureDe, lireStructure, lireObjet, lireListe, contenuInitial, migrerMarkdown, remplirChamps, generaliserPhrase, competenceDuPassage, rubriquesVides, phrasesPour, inserer,
-  rechercher, grouperRapports, peutCreer, peutRediger, peutSoumettre, peutRelire, peutTransmettre, peutSupprimer, estAdmin,
+  redigeParIpr, nuageAttendu, ACTION_NUAGE, deposeLe, rapportIprDAutrui, estRelecteurInvite, peutValiderSeul, descripteurs, rubriquesDuType, structureDe, lireStructure, lireObjet, lireListe, contenuInitial, migrerMarkdown, remplirChamps, generaliserPhrase, competenceDuPassage, rubriquesVides, phrasesPour, inserer,
+  rechercher, grouperRapports, peutCreer, peutRediger, peutSoumettre, peutRelire, peutTransmettre, peutSupprimer, estAdmin, estIpr,
   ajouterHistorique, destinataires, remplirMail, lienMailto, tailleSignature, visiteAssociee, MAILS_RELECTURE, mailsRelecture, lienEchange,
   changerType, lirePositionnement, positionner, grillePour, echellePour, couleurNiveau, rangsPositionnement, ongletParDefaut, lireRelecture, suggerer, commenter, trancher, traiter, appliquerSuggestions, bilanRelecture, peutRepondre, annoter, changerNote, occurrence, vueRelue,
   diffMots, peutImporter } from './logique.js';
@@ -251,7 +260,10 @@ const D = { rapports: [], types: [], rubriques: [], phrases: [], personnes: [], 
 let moi = null, droits = droitsTable(null, TABLE);
 // Fenêtre de rédaction plein écran (…/rapports/?redaction=<id>, ouverte par « ⛶ Plein écran ») : ce seul rapport,
 // onglet Rédaction ; l'accès à Grist vient de la fenêtre qui l'a ouverte (commun/grist.js, fenetreOuvrante).
-const FENETRE = Number(new URLSearchParams(location.search).get('redaction')) || 0;
+// Même chose pour l'aperçu (…/rapports/?apercu=<id>, 2026-12-01).
+const PARAMS_URL = new URLSearchParams(location.search);
+const FENETRE_ONGLET = PARAMS_URL.has('apercu') ? 'apercu' : 'redaction';
+const FENETRE = Number(PARAMS_URL.get('redaction') || PARAMS_URL.get('apercu')) || 0;
 let fenetreRedac = null, fenetreRedacId = 0, guetFenetre = 0;   // fenêtre de rédaction ouverte d'ici
 let sel = FENETRE || Number(pref.lire('Sel', '0')) || 0;
 let importation = null;  // ancien rapport collé : { etape: 'coller' | 'verifier', texte, f (champs), blocs, codes, alertes }
@@ -265,7 +277,7 @@ const contexteOuvert = new Set();                               // rapports où 
 let typeEnAttente = null;                                        // changement de type à confirmer : { id, code, perdues }
 const corrigesDirect = new Set();
 const typeGarde = new Set();                                     // rapports où l'on garde le type malgré l'alerte « stagiaire »                                // rapports déjà notés « corrections directes » (historique)
-let pleinEcran = false, scrollApercu = 0;                        // aperçu sur tout l'écran ; position de lecture gardée
+let pleinEcran = FENETRE_ONGLET === 'apercu' && !!FENETRE, scrollApercu = 0;                        // aperçu sur tout l'écran ; position de lecture gardée
 let rubriqueActive = '', competenceFiltre = '', champActif = null, tousNiveaux = false;
 let brouillon = null;    // saisie en cours du rapport affiché : { id, champs }, envoyée ≈ 1 s après la dernière frappe
 let minuterie = null, envoiEnCours = false;
@@ -660,7 +672,14 @@ function blocRelecteurs(r, redige) {
 function mailRelecture(r, vers, objet, corps) {
   const a = vers.map(id => (personne(id) || {}).Email).filter(Boolean);
   if (!a.length) return toast('Aucune adresse e-mail dans l\'annuaire pour ce ou ces destinataires.', true);
-  location.href = lienMailto(a.join(','), [], objet, corps).replace(/%2C/gi, ',');
+  ouvrirMessagerie(lienMailto(a.join(','), [], objet, corps).replace(/%2C/gi, ','));
+}
+
+// Saut de page avant une rubrique (Structure figée du rapport : saut), 2026-12-01.
+async function basculerSaut(r, code, oui) {
+  const st = lireStructure(r.Structure).map(x => (x.code === code ? { ...x, saut: !!oui } : x));
+  r.Structure = JSON.stringify(st);
+  noter(r.id, { Structure: r.Structure }); await envoyer();
 }
 
 // --- Type du rapport : changement en cours de rédaction (2026-11-29) ---
@@ -733,11 +752,15 @@ const barreRedaction = () => `<div class="barre-md" role="toolbar" aria-label="M
 </div>`;
 // « ⛶ Plein écran » : une fenêtre à part, de la taille de l'écran (sans Grist ni menus), qui rédige ce rapport ; ici, un
 // avis tant qu'elle est ouverte, puis relecture à sa fermeture. Fenêtre bloquée : le widget seul passe en plein écran.
-function ouvrirFenetreRedaction(r) {
+function ouvrirFenetreRedaction(r, vue = 'redaction') {
   const l = screen.availWidth || 1280, h = screen.availHeight || 800;
   let w = null;
-  try { w = window.open(`${location.pathname}?redaction=${r.id}`, `rapports-redaction-${r.id}`, `popup=yes,left=0,top=0,width=${l},height=${h}`); } catch (e) { w = null; }
-  if (!w) { toast('Fenêtre bloquée par le navigateur : plein écran dans le widget (autoriser les fenêtres surgissantes pour ce site).', true); redactionPlein(true); return; }
+  try { w = window.open(`${location.pathname}?${vue}=${r.id}`, `rapports-${vue}-${r.id}`, `popup=yes,left=0,top=0,width=${l},height=${h}`); } catch (e) { w = null; }
+  if (!w) {
+    toast('Fenêtre bloquée par le navigateur : plein écran dans le widget (autoriser les fenêtres surgissantes pour ce site).', true);
+    if (vue === 'apercu') basculerPlein(true); else redactionPlein(true);
+    return;
+  }
   fenetreRedac = w; fenetreRedacId = r.id;
   clearInterval(guetFenetre);
   guetFenetre = setInterval(async () => {
@@ -758,7 +781,7 @@ function redactionPlein(oui) {
 }
 
 function afficherFiche() {
-  if (FENETRE) onglet = 'redaction';
+  if (FENETRE) onglet = FENETRE_ONGLET;
   else if (importation || creation || !rapportSel() || onglet !== 'redaction') document.body.classList.remove('redac-plein');
   if (importation) return afficherImport();
   if (creation) return afficherCreation();
@@ -831,14 +854,17 @@ function afficherFiche() {
           : redige ? 'Cliquez dans un paragraphe pour le corriger (enregistré, repris dans Rédaction).' : repond ? 'Rapport en relecture.' : 'Lecture seule.'}${repond
           ? ' Sous chaque rubrique : acceptez ou refusez les suggestions, marquez les commentaires traités ; cliquez sur un passage surligné pour voir son commentaire.' : ''}</span>
         <label>Zoom <select id="zoom">${[70, 85, 100, 115, 130].map(z => `<option value="${z}" ${z === zoomApercu ? 'selected' : ''}>${z} %</option>`).join('')}</select></label>
-        <button id="plein" title="${pleinEcran ? 'Revenir à la fiche (Échap)' : 'Aperçu sur tout l\'écran'}">${pleinEcran ? '✕ Quitter le plein écran' : '⛶ Plein écran'}</button></div>
+        ${FENETRE ? `<button id="redac-ecran" class="primary" title="Plein écran du navigateur (Échap pour en sortir)">${document.fullscreenElement ? '⤡ Réduire' : '⛶ Plein écran'}</button>
+          <button id="redac-fermer" title="Fermer cette fenêtre (tout est enregistré)">✕ Fermer</button>`
+        : `<button id="plein" class="primary" title="Aperçu dans une fenêtre à part, sur tout l'écran">⛶ Plein écran</button>`}</div>
       <iframe id="apercu" aria-label="Aperçu du rapport"></iframe></div>`
-      : onglet === 'md' ? corpsPositionnement(r, t, redige) : onglet === 'historique' ? corpsHistorique(r) : redactionAilleurs(r) ? `<div class="alerte" style="margin-top:10px">⛶ La rédaction de ce rapport est ouverte dans une
-        <strong>fenêtre à part</strong> : tout y est enregistré au fil de la frappe. Cette page se met à jour quand vous la fermez.
+      : onglet === 'md' ? corpsPositionnement(r, t, redige) : onglet === 'historique' ? corpsHistorique(r) : redactionAilleurs(r) ? `<div class="alerte" style="margin-top:10px">⛶ Ce rapport est ouvert dans une
+        <strong>fenêtre à part</strong> (rédaction ou aperçu) : tout y est enregistré au fil de la frappe. Cette page se met à jour quand vous la fermez.
         <div class="actions"><button id="redac-montrer" class="primary">Afficher la fenêtre de rédaction</button><button id="redac-rapatrier">La fermer et rédiger ici</button></div></div>`
       : `${redige || relit ? barreRedaction() : ''}${relPossible ? `<div class="legende">${basculeRelecture(direct)}<span class="muted">${direct
       ? 'Correction directe : vos modifications <strong>remplacent</strong> le texte du ou de la CMi (vos suggestions en attente y sont reprises) ; notées dans l\'historique.'
-      : 'Suggestions : le ou la CMi les accepte ou les refuse ; elles s\'appliquent si vous validez.'}</span></div>` : ''}${direct ? '' : legendeRelecture(bilanRel, relit, repond, parIpr)}${structure.map(x => { const n = rel[x.code] || { c: '' }; return `
+      : 'Suggestions : le ou la CMi les accepte ou les refuse ; elles s\'appliquent si vous validez.'}</span></div>` : ''}${direct ? '' : legendeRelecture(bilanRel, relit, repond, parIpr)}${structure.map((x, i) => { const n = rel[x.code] || { c: '' }; return `
+      ${i && (redige || x.saut) ? `<div class="saut-page${x.saut ? ' actif' : ''}">${redige ? `<label title="Imprimer cette rubrique en haut d'une nouvelle page"><input type="checkbox" data-saut="${esc(x.code)}" ${x.saut ? 'checked' : ''}> saut de page avant</label>` : 'saut de page'}</div>` : ''}
       <div class="rubrique" data-rubrique="${esc(x.code)}">
         <h3>${esc(x.titre)} ${x.imprimee === false ? '<span class="forme">(non imprimée)</span>' : ''}</h3>
         ${consigne(x.code) && (redige || relit) ? `<details class="consigne"><summary>Consigne</summary><p>${esc(consigne(x.code))}</p></details>` : ''}
@@ -913,6 +939,10 @@ function boutons(r) {
   }
   if (estRelecteurInvite(r, moi) && !masque()) b.push('<button id="relecture-finie" title="Ouvrir la messagerie vers l\'auteur·e du rapport (texte prêt)">✉ Prévenir l\'auteur·e</button>');
   b.push(`<button id="b-imprimer"${inactif || ' title="Ouvrir le rapport mis en page dans un nouvel onglet, puis Ctrl/Cmd + P → PDF"'}>Imprimer / PDF</button>`);
+  if ((estIpr(moi) || estAdmin(moi)) && nuageAttendu(typeDe(r).Code, r, stagiaireDu(r), profDuRapport(r))) {
+    const d = deposeLe(r.Historique);
+    b.push(`<button id="b-nuage"${inactif} title="${d ? `PDF déposé le ${esc(d)} ; recommencer si besoin` : 'Enregistrer le PDF puis le verser dans le dossier partagé du nuage (stagiaires)'}">☁ Nuage${d ? ' ✓' : ''}</button>`);
+  }
   if (peutTransmettre(droits, moi, r)) {
     b.push(`<button id="b-mail" title="Ouvrir la messagerie : secrétariat, copies ; joindre le PDF enregistré">✉ Préparer le mail</button>`);
     b.push(`<button id="b-transmis"${inactif} title="Marquer le rapport comme transmis au secrétariat (double clic)">Marquer transmis</button>`);
@@ -1059,6 +1089,15 @@ function brancherApercu(r) {
       el.title = !src && mode(code) !== 'lecture' ? 'Cliquer pour corriger (texte source : **gras**, *italique*, - puces, $formules$)' : '';
       bloc.querySelector('.notes').innerHTML = htmlNotes(r, code, { apercu: true, relit, repond, perdues: v.perdues });
     };
+    // Saut de page avant une rubrique (bouton dans la marge, au survol).
+    doc.addEventListener('click', async e => {
+      const b = e.target.closest && e.target.closest('[data-saut]');
+      if (!b) return;
+      e.preventDefault();
+      const x = lireStructure(r.Structure).find(y => y.code === b.dataset.saut);
+      scrollApercu = win.scrollY;
+      await basculerSaut(r, b.dataset.saut, !(x && x.saut)); afficherFiche();
+    });
     // Clic sur une rubrique rendue : elle passe en source, curseur à la fin ; rendue de nouveau en la quittant.
     doc.addEventListener('click', e => {
       const el = e.target.closest && e.target.closest('[data-texte].rendu');
@@ -1101,7 +1140,7 @@ function brancherApercu(r) {
     });
     doc.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); envoyer(); }
-      if (e.key === 'Escape' && pleinEcran) basculerPlein(false);
+      if (e.key === 'Escape' && pleinEcran && !FENETRE) basculerPlein(false);
     });
     // Boutons des zones de relecture ; passage surligné ↔ son commentaire.
     doc.addEventListener('click', e => {
@@ -1145,7 +1184,7 @@ function brancherApercu(r) {
       commencerNote(choix.code, el && !el.querySelector('*') ? el.textContent : affiche(choix.code), choix.a, choix.b);
     });
   });
-  f.srcdoc = htmlImpression(r, contexte(r), { apercu: true });
+  f.srcdoc = htmlImpression(r, contexte(r), { apercu: true, sauts: redigeable(r) });
 }
 
 function brancherFiche(r) {
@@ -1202,6 +1241,7 @@ function brancherFiche(r) {
   }));
   const selType = fiche.querySelector('[data-type]');
   if (selType) selType.addEventListener('change', () => demanderType(r, selType.value));
+  fiche.querySelectorAll('input[data-saut]').forEach(c => c.addEventListener('change', async () => { await basculerSaut(r, c.dataset.saut, c.checked); afficherFiche(); }));
   fiche.querySelectorAll('[data-relecteur]').forEach(c => c.addEventListener('change', async () => {
     const ids = [...fiche.querySelectorAll('[data-relecteur]:checked')].map(x => Number(x.dataset.relecteur));
     r.Relecteurs = ['L', ...ids];
@@ -1277,7 +1317,7 @@ function brancherFiche(r) {
   });
   if ($('zoom')) $('zoom').addEventListener('change', e => { zoomApercu = Number(e.target.value) || 100; pref.ecrire('Zoom', String(zoomApercu));
     const d = $('apercu') && $('apercu').contentDocument; if (d) d.documentElement.style.zoom = String(zoomApercu / 100); });
-  if ($('plein')) $('plein').addEventListener('click', () => basculerPlein(!pleinEcran));
+  if ($('plein')) $('plein').addEventListener('click', async () => { if (pleinEcran) return basculerPlein(false); await envoyer(); ouvrirFenetreRedaction(r, 'apercu'); });
   const det = fiche.querySelector('details.entete-bloc');
   if (det) det.addEventListener('toggle', () => { enteteOuvert = det.open; pref.ecrire('Entete', enteteOuvert ? '1' : '0'); ajusterApercu(); });
   ajusterApercu();
@@ -1323,6 +1363,7 @@ function brancherFiche(r) {
   });
   if ($('b-imprimer')) $('b-imprimer').addEventListener('click', async () => { if (masque()) return toast(TIP_MASQUE + '.', true); await envoyer(); imprimer(rapportSel()); });
   if ($('b-mail')) $('b-mail').addEventListener('click', () => preparerMail(rapportSel()));
+  if ($('b-nuage')) $('b-nuage').addEventListener('click', async () => { if (masque()) return toast(TIP_MASQUE + '.', true); await envoyer(); ouvrirNuage(rapportSel()); });
   $('fiche').querySelectorAll('[data-echange]').forEach(x => x.addEventListener('click', () => echange(rapportSel(), x.dataset.echange)));
   if ($('b-transmis') && !masque()) boutonConfirmation($('b-transmis'), 'Confirmer : transmis', async () => {
     const x = rapportSel();
@@ -1502,25 +1543,55 @@ function ouvrirOnglet(html, nom) {
   toast('Nouvel onglet bloqué : page téléchargée (.html), à ouvrir puis imprimer.');
 }
 function imprimer(r) { const c = contexte(r); ouvrirOnglet(htmlImpression(r, c), c.nomFichier); }
+
+// --- Dépôt du PDF d'un rapport PSTG validé dans le dossier partagé du nuage (Parametres.nuage_pstg, 2026-12-01) ---
+// Le PDF vient de l'impression du navigateur : l'application ne peut pas le verser elle-même. Trois gestes, chacun
+// son clic (pas de fenêtres bloquées) : enregistrer le PDF, ouvrir le dossier du nuage et y glisser le fichier, noter.
+const stagiaireDu = r => { const p = profDuRapport(r); return p ? stagiaireDe(D.stagiaires, p, anneeScolaire(r.Date_visite)) : null; };
+const lienNuage = () => String(D.params.nuage_pstg || '').trim();
+function ouvrirNuage(r) {
+  const nom = `${contexte(r).nomFichier}.pdf`, lien = lienNuage(), d = deposeLe(r.Historique);
+  $('nuage-corps').innerHTML = `${d ? `<p class="muted">Déjà déposé le ${esc(d)}.</p>` : ''}
+    <ol class="etapes-nuage">
+      <li><button id="nuage-pdf" class="primary">1. Enregistrer le PDF</button> <span class="muted">nom proposé : <code>${esc(nom)}</code> (copié : le coller dans « Enregistrer sous »)</span></li>
+      <li>${/^https:\/\//.test(lien) ? '<button id="nuage-ouvrir" class="primary">2. Ouvrir le dossier du nuage</button> <span class="muted">puis y glisser le PDF (ou « Téléverser »)</span>'
+        : `<span class="alerte">Adresse du dossier du nuage absente.</span> <label class="champ"><span>Lien de partage du dossier (https://nuage…)</span><input type="url" id="nuage-lien" placeholder="https://nuage02.apps.education.fr/index.php/s/…"></label>
+           <button id="nuage-enregistrer">Enregistrer le lien</button> <span class="muted">(Paramètres, clé <code>nuage_pstg</code>)</span>`}</li>
+      <li><button id="nuage-fait">3. C'est déposé</button> <span class="muted">noté dans l'historique du rapport</span></li>
+    </ol>`;
+  $('nuage-pdf').onclick = async () => { try { await navigator.clipboard.writeText(nom); } catch (e) { /* presse-papiers refusé */ } imprimer(r); };
+  if ($('nuage-ouvrir')) $('nuage-ouvrir').onclick = () => window.open(lien, '_blank', 'noopener');
+  if ($('nuage-enregistrer')) $('nuage-enregistrer').onclick = async () => {
+    const v = $('nuage-lien').value.trim();
+    if (!/^https:\/\/\S+$/.test(v)) return toast('Coller le lien de partage du dossier (https://…).', true);
+    const l = (D.lignesParametres || []).find(x => x.Cle === 'nuage_pstg');
+    const ok = await ecrire([l ? ['UpdateRecord', 'Parametres', l.id, { Valeur: v }]
+      : ['AddRecord', 'Parametres', null, { Cle: 'nuage_pstg', Valeur: v, Description: 'dossier partagé du nuage où verser les PDF des rapports PSTG validés' }]]);
+    if (ok) { D.params.nuage_pstg = v; ouvrirNuage(r); }
+  };
+  $('nuage-fermer').onclick = () => $('dlg-nuage').close();
+  $('nuage-fait').onclick = async () => {
+    const x = rapportSel() || r;
+    if (await ecrireRapport([['UpdateRecord', TABLE, x.id, { Historique: ajouterHistorique(x.Historique, initialesMoi() || (moi && moi.Email) || '', ACTION_NUAGE) }]], 'Dépôt dans le nuage noté')) {
+      $('dlg-nuage').close(); afficherFiche();
+    }
+  };
+  if (!$('dlg-nuage').open) $('dlg-nuage').showModal();
+}
 // Échange CMi ↔ IA-IPR pendant la relecture : messagerie ouverte, texte prêt.
 function echange(r, type) {
   const v = { etablissement: [r.Etab_nom, r.Etab_commune].filter(Boolean).join(', '), professeur: [r.Prof_civilite, r.Prof_prenom, r.Prof_nom].filter(Boolean).join(' '),
     auteur: nomPers(r.Auteur), ipr: nomPers(r.Valideur), date: dateFr(r.Date_visite) };
   const lien = lienEchange(type, r, D.personnes, D.params, v);
   if (!lien) { toast(`Adresse e-mail ${MAILS_RELECTURE[type].vers === 'ipr' ? 'de l\'IA-IPR' : 'du ou de la CMi'} absente : la renseigner dans l'Annuaire.`, true); return; }
-  const a = document.createElement('a');
-  a.href = lien; a.target = '_top';
-  document.body.appendChild(a); a.click(); a.remove();
+  ouvrirMessagerie(lien);
 }
 function preparerMail(r) {
   const t = typeDe(r), d = destinataires(r, t.Code, D.personnes, D.params.secretariat || '');
   if (!d.a) { toast('Adresse du secrétariat absente : Parametres → secretariat.', true); return; }
   const v = { etablissement: [r.Etab_nom, r.Etab_commune].filter(Boolean).join(', '), professeur: [r.Prof_civilite, r.Prof_nom, r.Prof_prenom].filter(Boolean).join(' '),
     auteur: nomPers(r.Auteur), date: dateFr(r.Date_visite) };
-  const a = document.createElement('a');
-  a.href = lienMailto(d.a, d.cc, remplirMail(D.params.mail_objet || 'Rapport de visite – {etablissement}', v), remplirMail(D.params.mail_texte || '', v));
-  a.target = '_top';
-  document.body.appendChild(a); a.click(); a.remove();
+  ouvrirMessagerie(lienMailto(d.a, d.cc, remplirMail(D.params.mail_objet || 'Rapport de visite – {etablissement}', v), remplirMail(D.params.mail_texte || '', v)));
   toast(`Messagerie ouverte : joins le PDF ${contexte(r).nomFichier}.pdf, puis « Marquer transmis ».`);
 }
 
@@ -1549,9 +1620,12 @@ const charger = sansChevauchement(async () => {
   colonneContexte = (T.Rapports.lignes || []).length ? 'Contexte' in T.Rapports.lignes[0] : null;
   colonneRelecteurs = (T.Rapports.lignes || []).length ? 'Relecteurs' in T.Rapports.lignes[0] : null;
   D.params = Object.fromEntries((T.Parametres.lignes || []).map(p => [String(p.Cle || ''), String(p.Valeur ?? '')]));
+  D.lignesParametres = T.Parametres.lignes || [];
   moi = identifierMoi(T.Utilisateurs.lignes).moi;
   if (!FENETRE) bienvenue('rapports', profilDe(moi));
   droits = droitsTable(moi, TABLE);
+  // Lecture « Limité » (CMi, 2026-12-01) : ses seuls rapports ; les règles d'accès le garantissent, l'écran le reflète.
+  if (droits.L === 'Limité') D.rapports = D.rapports.filter(x => x.Auteur === moiPers());
   if (sel && !D.rapports.some(x => x.id === sel)) choisir(0);
   const demande = demandeConteneur();   // venue du Plan d'inspection, prise une seule fois
   if (!change([T.Rapports.lignes, T.Phrases.lignes, T.Rubriques.lignes, T.Personnes.lignes, T.Signatures.lignes, sel, !!cle, moi && moi.Droits]) && !$('app').hidden) { traiterDemande(demande); return; }
@@ -1629,7 +1703,7 @@ if (await initialiserGrist()) {
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); envoyer(); }
     if (e.key === 'Escape' && creation && !$('dlg-signature').open) { creation = null; afficherFiche(); }
-    if (e.key === 'Escape' && pleinEcran && !$('dlg-note').open) basculerPlein(false);
+    if (e.key === 'Escape' && pleinEcran && !FENETRE && !$('dlg-note').open) basculerPlein(false);
     if (e.key === 'Escape' && !FENETRE && document.body.classList.contains('redac-plein') && !document.querySelector('dialog[open]')) redactionPlein(false);
   });
   // Sortie du plein écran du navigateur (Échap) : la rédaction plein écran dans le widget se referme aussi ; dans la

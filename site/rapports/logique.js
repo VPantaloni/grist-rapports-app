@@ -379,6 +379,21 @@ export const peutSupprimer = (droits, moi, r) => droits.S === 'Oui'
 // --- Historique ---
 
 /** @param {any} json @param {string} qui @param {string} action @param {Date} [d] */
+// Dépôt du PDF dans le nuage (2026-12-01) : rapport PSTG validé ou transmis, sauf agrégé·e interne (fiche du suivi PSTG :
+// corps AGREG et concours interne ; sinon fichier : grade d'agrégé·e et accès par concours interne).
+/** @param {string} codeType @param {Ligne} r @param {Ligne | null | undefined} stagiaire @param {Ligne | null | undefined} prof */
+export function nuageAttendu(codeType, r, stagiaire, prof) {
+  if (codeType !== 'PSTG' || !['Validé', 'Transmis'].includes(r.Statut)) return false;
+  const agregInterne = stagiaire
+    ? norm(stagiaire.Corps) === 'agreg' && norm(stagiaire.Concours) === 'interne'
+    : !!prof && /^agreg/.test(norm(prof.Grade)) && /inter/.test(norm(prof.Mode_acces));
+  return !agregInterne;
+}
+export const ACTION_NUAGE = 'PDF déposé dans le nuage';
+// Date du dernier dépôt noté dans l'historique, ou ''.
+/** @param {any} json */
+export const deposeLe = json => { const h = lireListe(json).filter(x => x && x.action === ACTION_NUAGE); return h.length ? String(h[h.length - 1].date || '') : ''; };
+
 export function ajouterHistorique(json, qui, action, d = new Date()) {
   const h = lireListe(json);
   h.push({ date: d.toISOString().slice(0, 16).replace('T', ' '), qui, action });

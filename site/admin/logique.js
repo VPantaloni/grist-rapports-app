@@ -46,7 +46,7 @@ export const MATRICE_DEFAUT = (() => {
     Phrases: [[O, O, O, O], [O, L, L, L]],
     Competences_MD: [[O, O, O, O], [O, N, N, N]],
     Parametres: [[O, N, O, N], [O, N, N, N]],
-    Rapports: [[O, O, O, N], [O, L, L, L]],
+    Rapports: [[O, O, O, N], [L, L, L, L]],
     Signatures: [[L, L, L, L], [L, L, L, L]],
     Visites: [[O, O, O, O], [L, N, L, N]],
     Maitres_delegues: [[O, O, O, O], [N, N, N, N]],   // suivi des MD : IA-IPR seul·es
@@ -88,6 +88,7 @@ export const PORTEES = {
   'Phrases:C': 'ses phrases, non validées',
   'Phrases:M': 'ses phrases, non validées',
   'Phrases:S': 'ses phrases, non validées',
+  'Rapports:L': 'ses rapports seulement',
   'Rapports:C': 'ses rapports, en brouillon',
   'Rapports:M': 'ses rapports, en brouillon ou à reprendre (jusqu\'à la soumission)',
   'Rapports:S': 'ses rapports, en brouillon',

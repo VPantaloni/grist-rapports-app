@@ -5,6 +5,7 @@ Inspection pédagogique régionale
 Mathématiques","lignes de l'en-tête du rapport (en gras, à droite)"
 pied,RAPPORT DE VISITE - inspection de mathématiques,"bas de page, suivi du numéro de page et du nom du ou de la professeur·e"
 taille_signature,15,"hauteur maximale des signatures imprimées, en millimètres"
+nuage_pstg,,lien de partage du dossier du nuage où verser les PDF des rapports PSTG validés (sauf agrégé·es internes)
 texte_justifie,non,"texte des rapports justifié (oui) ou aligné à gauche (non, recommandé)"
 secretariat,secretariat-ipr@ac-exemple.example,destinataire du mail de transmission
 mail_objet,Rapport de visite – {etablissement} – {professeur},"objet du mail ; champs : {etablissement}, {professeur}, {auteur}, {date}"

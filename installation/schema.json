@@ -2161,6 +2161,12 @@
     },
     {
       "table": "Rapports",
+      "condition": "user.Profil and \"Rapports:L:Limité\" in user.Profil.Droits and rec.Auteur == user.Profil.Personne",
+      "droits": "+R",
+      "libelle": "Rapports : lire ses seuls rapports (Limité)"
+    },
+    {
+      "table": "Rapports",
       "condition": "user.Profil and \"Rapports:C:Limité\" in user.Profil.Droits and newRec.Auteur == user.Profil.Personne and newRec.Statut == \"Brouillon\"",
       "droits": "+C",
       "libelle": "Rapports : créer un rapport à son nom, en brouillon (Limité)"
