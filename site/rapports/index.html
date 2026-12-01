@@ -222,6 +222,11 @@
   <div id="mp-corps"></div>
   <div class="actions"><button id="mp-ok" class="primary">Ajouter</button><button id="mp-annuler">Annuler</button></div>
 </dialog>
+<dialog id="dlg-statut" aria-labelledby="st-titre">
+  <h2 id="st-titre">Changer le statut</h2>
+  <div id="st-corps"></div>
+  <div class="actions"><button id="st-ok" class="primary">Changer</button><button id="st-annuler">Annuler</button></div>
+</dialog>
 <dialog id="dlg-signature" aria-labelledby="sig-titre">
   <h2 id="sig-titre">Signer</h2>
   <div id="sig-corps"></div>
@@ -245,6 +250,7 @@ import { TABLE, STATUTS, civilite, typePropose, pstgHorsListe, statutAffiche, li
   enteteDiscipline, disciplineCartouche, anneeScolaire, dateFr, dateIso, isoVersGrist, aujourdhuiGrist, nomFichierPdf,
   redigeParIpr, nuageAttendu, ACTION_NUAGE, deposeLe, rapportIprDAutrui, estRelecteurInvite, peutValiderSeul, descripteurs, rubriquesDuType, structureDe, lireStructure, lireObjet, lireListe, contenuInitial, migrerMarkdown, remplirChamps, generaliserPhrase, competenceDuPassage, rubriquesVides, phrasesPour, inserer,
   rechercher, grouperRapports, peutCreer, peutRediger, peutSoumettre, peutRelire, peutTransmettre, peutSupprimer, estAdmin, estIpr,
+  peutChangerStatut, champsChangementStatut, peutSignerIpr,
   ajouterHistorique, destinataires, remplirMail, lienMailto, tailleSignature, visiteAssociee, MAILS_RELECTURE, mailsRelecture, lienEchange,
   changerType, lirePositionnement, positionner, grillePour, echellePour, couleurNiveau, rangsPositionnement, ongletParDefaut, lireRelecture, suggerer, commenter, trancher, traiter, appliquerSuggestions, bilanRelecture, peutRepondre, annoter, changerNote, occurrence, vueRelue,
   diffMots, peutImporter } from './logique.js';
@@ -818,7 +824,7 @@ function afficherFiche() {
     <div class="entete">
       <h1>${esc([r.Prof_civilite, r.Prof_nom, r.Prof_prenom].filter(Boolean).join(' '))}
         <span class="sous">${esc(t.Libelle || t.Code || '')} · ${esc(r.Etab_nom)} (${esc(r.Etab_commune)}) · visite du ${esc(dateFr(r.Date_visite))}</span></h1>
-      <span class="statut">${esc(r.Statut || '')}</span>${r.Importe ? '<span class="statut" title="Ancien rapport versé par copier-coller : déjà transmis, sans signature ; retouches de mise en page possibles (IA-IPR)">importé</span>' : ''}
+      <span class="statut">${esc(r.Statut || '')}</span>${r.Importe ? '<span class="statut" title="Ancien rapport versé par copier-coller ; signature et statut modifiables par un·e IA-IPR (✍ Ajouter ma signature, Changer le statut…)">importé</span>' : ''}
     </div>
     ${masque() ? `<div class="alerte">${esc(TIP_MASQUE)}.</div>` : ''}
     ${r.Stagiaire_hors_liste ? '<div class="alerte">⚠ PSTG hors liste : pas dans la liste des stagiaires de Siiprien.</div>' : ''}
@@ -947,6 +953,8 @@ function boutons(r) {
     b.push(`<button id="b-mail" title="Ouvrir la messagerie : secrétariat, copies ; joindre le PDF enregistré">✉ Préparer le mail</button>`);
     b.push(`<button id="b-transmis"${inactif} title="Marquer le rapport comme transmis au secrétariat (double clic)">Marquer transmis</button>`);
   }
+  if (peutSignerIpr(droits, moi, r)) b.push(`<button id="b-signer-ipr" class="primary${masque() ? ' inactif' : ''}" title="Poser ma signature d'IA-IPR sur ce rapport (statut inchangé)">✍ Ajouter ma signature</button>`);
+  if (peutChangerStatut(droits, moi, r)) b.push(`<button id="b-statut"${inactif || ' title="IA-IPR : changer le statut du rapport (ex. Transmis → Validé ou Brouillon)"'}>Changer le statut…</button>`);
   if (peutSupprimer(droits, moi, r, D.personnes)) b.push('<button id="b-supprimer" class="danger" title="Supprimer ce rapport (double clic)">Supprimer</button>');
   return b.join('');
 }
@@ -1370,12 +1378,50 @@ function brancherFiche(r) {
     await ecrireRapport([['UpdateRecord', TABLE, x.id, { Statut: 'Transmis', Transmis_le: aujourdhuiGrist(),
       Historique: ajouterHistorique(x.Historique, qui, 'transmis au secrétariat') }]], 'Rapport marqué transmis');
   });
+  if ($('b-signer-ipr')) $('b-signer-ipr').addEventListener('click', async () => {
+    if (masque()) return toast(TIP_MASQUE + '.', true);
+    await envoyer();
+    const x = rapportSel();
+    demanderSignature('Ajouter ma signature', 'Ta signature d\'IA-IPR sera posée sur ce rapport ; son statut ne change pas.',
+      img => ecrireRapport([['UpdateRecord', TABLE, x.id, { Signature_ipr: img, Valideur: moiPers() || x.Valideur,
+        ...(x.Valide_le ? {} : { Valide_le: aujourdhuiGrist() }), Historique: ajouterHistorique(x.Historique, qui, 'signature IA-IPR ajoutée') }]], 'Signature ajoutée'));
+  });
+  if ($('b-statut')) $('b-statut').addEventListener('click', async () => {
+    if (masque()) return toast(TIP_MASQUE + '.', true);
+    await envoyer();
+    ouvrirStatut(rapportSel());
+  });
   if ($('b-supprimer')) boutonConfirmation($('b-supprimer'), 'Confirmer la suppression', async () => {
     // Plan d'inspection d'abord : lien vers ce rapport effacé (et la date calée que le rapport avait posée).
     const plan = actionsRapportSupprime(r, D.visites);
     if (plan.length) await ecrire(plan, 'Visite du plan : rapport retiré');
     if (await ecrire([['RemoveRecord', TABLE, r.id]], 'Rapport supprimé')) { choisir(0); await charger(); afficherFiche(); }
   });
+}
+
+// --- Changer le statut à la main (IA-IPR, admin) ---
+const EFFETS_STATUT = {
+  'Brouillon': 'Le rapport redevient modifiable par son auteur·e ; validation annulée (signature IA-IPR et dates retirées). La signature du ou de la CMi reste jusqu\'à la prochaine soumission.',
+  'Soumis': 'Le rapport repart en relecture ; validation annulée (signature IA-IPR et dates retirées).',
+  'À reprendre': 'Le rapport est rendu au ou à la CMi ; validation annulée (signature IA-IPR et dates retirées).',
+  'Validé': 'Le rapport est validé (date de transmission retirée). Sans signature d\'IA-IPR, « ✍ Ajouter ma signature » apparaît ensuite.',
+  'Transmis': 'Le rapport est noté transmis au secrétariat.',
+};
+function ouvrirStatut(r) {
+  const autres = STATUTS.filter(x => x !== r.Statut);
+  const effet = () => { $('st-effet').textContent = EFFETS_STATUT[$('st-choix').value] || ''; };
+  $('st-corps').innerHTML = `<p class="petit">Statut actuel : <strong>${esc(r.Statut || '—')}</strong>${r.Importe ? ' (ancien rapport importé)' : ''}.</p>
+    <label class="champ"><span>Nouveau statut</span><select id="st-choix">${autres.map(x => `<option ${x === (r.Statut === 'Transmis' ? 'Validé' : '') ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+    <p class="petit muted" id="st-effet"></p>`;
+  $('st-choix').addEventListener('change', effet); effet();
+  $('st-ok').onclick = async () => {
+    const statut = $('st-choix').value, x = rapportSel();
+    $('dlg-statut').close();
+    await ecrireRapport([['UpdateRecord', TABLE, x.id, { ...champsChangementStatut(x, statut, aujourdhuiGrist(), moi),
+      Historique: ajouterHistorique(x.Historique, initialesMoi() || (moi && moi.Email) || "", `statut changé : ${x.Statut || '—'} → ${statut}`) }]], `Statut : ${statut}`);
+  };
+  $('st-annuler').onclick = () => $('dlg-statut').close();
+  $('dlg-statut').showModal();
 }
 
 // --- Bibliothèque personnelle : ajouter un passage du rapport à ses phrases types ---

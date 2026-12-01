@@ -369,6 +369,36 @@ export const peutRelire = (droits, moi, r) => droits.M === 'Oui' && (estAdmin(mo
 /** @param {DroitsTable | { M: string }} droits @param {Ligne | null | undefined} moi @param {Ligne} r */
 export const peutTransmettre = (droits, moi, r) => droits.M === 'Oui' && (estAdmin(moi) || (estIpr(moi) && r.Valideur === personne(moi)))
   && r.Statut === 'Validé' && r.Importe !== true;
+// Changer le statut à la main (2026-12-01) : IA-IPR (ou admin) qui peut modifier les rapports, sauf le rapport d'un·e
+// collègue IA-IPR ; ex. ancien rapport importé (Transmis) repassé en Validé pour être signé, ou rendu au brouillon.
+/** @param {DroitsTable | { M: string }} droits @param {Ligne | null | undefined} moi @param {Ligne} r */
+export const peutChangerStatut = (droits, moi, r) => droits.M === 'Oui' && (estAdmin(moi) || (estIpr(moi) && !!personne(moi)))
+  && !rapportIprDAutrui(r, moi);
+// Champs écrits au changement de statut. Avant validation (Brouillon, Soumis, À reprendre) : validation annulée
+// (signature IA-IPR, dates de validation et de transmission retirées) ; la signature du ou de la CMi est gardée, et
+// remplacée à la prochaine soumission. Validé : date de transmission retirée, date de validation posée si vide.
+// Transmis : date de transmission posée si vide. Un·e IA-IPR (non admin) devient le ou la valideur·e (règles d'accès
+// des colonnes de validation).
+/** @param {Ligne} r @param {string} statut @param {any} jour @param {Ligne | null | undefined} moi */
+export function champsChangementStatut(r, statut, jour, moi) {
+  /** @type {Record<string, any>} */
+  const v = { Statut: statut };
+  if (['Brouillon', 'Soumis', 'À reprendre'].includes(statut)) {
+    if (r.Valide_le) v.Valide_le = null;
+    if (r.Transmis_le) v.Transmis_le = null;
+    if (r.Signature_ipr) v.Signature_ipr = '';
+  } else if (statut === 'Validé') {
+    if (r.Transmis_le) v.Transmis_le = null;
+    if (!r.Valide_le) v.Valide_le = jour;
+  } else if (statut === 'Transmis' && !r.Transmis_le) v.Transmis_le = jour;
+  const touche = ['Valide_le', 'Transmis_le', 'Signature_ipr'].some(k => k in v);
+  if (touche && !estAdmin(moi) && personne(moi) && r.Valideur !== personne(moi)) v.Valideur = personne(moi);
+  return v;
+}
+// Ajouter sa signature d'IA-IPR à un rapport validé ou transmis qui n'en a pas (ancien rapport importé).
+/** @param {DroitsTable | { M: string }} droits @param {Ligne | null | undefined} moi @param {Ligne} r */
+export const peutSignerIpr = (droits, moi, r) => droits.M === 'Oui' && estIpr(moi) && !!personne(moi) && !rapportIprDAutrui(r, moi)
+  && ['Validé', 'Transmis'].includes(r.Statut) && !r.Signature_ipr;
 // Importer un ancien rapport (copier-coller) : IA-IPR ou admin qui peut créer des rapports.
 /** @param {DroitsTable | { C: string }} droits @param {Ligne | null | undefined} moi */
 export const peutImporter = (droits, moi) => droits.C === 'Oui' && (estAdmin(moi) || estIpr(moi));
