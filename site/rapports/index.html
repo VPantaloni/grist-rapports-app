@@ -111,7 +111,7 @@
     gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   .barre .etat { margin-left: auto; font-size: 12px; color: var(--muted); }
   .resultats { max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; margin: 4px 0 10px; }
-  .resultats div[data-uai], .resultats div[data-prof] { padding: 5px 8px; cursor: pointer; border-bottom: 1px solid var(--border); }
+  .resultats div[data-uai], .resultats div[data-prof], .resultats div[data-lier-prof] { padding: 5px 8px; cursor: pointer; border-bottom: 1px solid var(--border); }
   .resultats div:hover { background: var(--sel); }
   .resultats .titre { padding: 4px 8px; font-size: 11px; color: var(--muted); text-transform: uppercase; background: var(--bg2); }
   .puce { display: inline-flex; gap: 6px; align-items: center; padding: 2px 4px 2px 10px; border-radius: 12px; background: var(--sel); margin-bottom: 6px; }
@@ -179,6 +179,21 @@
 </head>
 <body class="plein-ecran">
 <div id="msg">Chargement…</div>
+<script>
+// Erreur au chargement (fichier de l'écran resté en cache après une mise à jour, panne de réseau…) : on l'affiche au lieu
+// de rester sur « Chargement… ».
+(function () {
+  function montrer(texte) {
+    var m = document.getElementById('msg'), app = document.getElementById('app');
+    if (!m || (app && !app.hidden)) return;
+    m.className = 'erreur';
+    m.textContent = 'L\'écran Rapports n\'a pas pu se charger : ' + texte
+      + '. Recharger la page sans le cache (Ctrl + Maj + R, ou Cmd + Maj + R sur Mac) ; si l\'erreur reste, la copier pour la signaler.';
+  }
+  window.addEventListener('error', function (e) { montrer(e.message || String(e.error || 'erreur inconnue')); });
+  window.addEventListener('unhandledrejection', function (e) { montrer(String((e.reason && e.reason.message) || e.reason || 'erreur inconnue')); });
+})();
+</script>
 <div id="app" hidden>
   <aside id="menu">
     <div class="bande">
@@ -839,7 +854,10 @@ function afficherFiche() {
       <div class="large">${ch('Prof_statut', 'Statut (imprimé dans le cartouche ; proposé d\'après les fiches, modifiable)', statutImprime(r))}</div>
       <label class="champ"><span>UAI</span><div>${esc(r.UAI)}</div></label>
       ${parIpr ? '' : `<label class="champ"><span>CMi</span><div>${esc(nomPers(r.Auteur)) || '—'}</div></label>`}
-      <label class="champ"><span>IA-IPR</span><div>${esc(nomPers(r.Valideur)) || '—'}</div></label>
+      ${changeValideur(r, redige, parIpr) ? `<label class="champ"><span>IA-IPR</span><select data-valideur title="IA-IPR du cartouche (référent·e) : relit, signe et valide">
+        <option value="0">—</option>${D.personnes.filter(x => x.Fonction === 'IA-IPR' || x.id === r.Valideur).sort((a, b) => nomFiche(a).localeCompare(nomFiche(b), 'fr'))
+          .map(x => `<option value="${x.id}" ${x.id === r.Valideur ? 'selected' : ''}>${esc(nomFiche(x))}</option>`).join('')}</select></label>`
+        : `<label class="champ"><span>IA-IPR</span><div>${esc(nomPers(r.Valideur)) || '—'}</div></label>`}
       <label class="champ"><span>Date de la visite</span>${redige ? `<input type="date" data-champ="Date_visite" value="${esc(dateIso(r.Date_visite))}">` : `<div>${esc(dateFr(r.Date_visite))}</div>`}</label>
       ${ch('Heure', 'Heure', r.Heure)}${ch('Classe', 'Classe', r.Classe)}${ch('Effectif', 'Effectif', r.Effectif, 'inputmode="numeric"')}
       ${colonneContexte === false ? '' : String(r.Contexte || '').trim() || contexteOuvert.has(r.id)
@@ -848,6 +866,7 @@ function afficherFiche() {
           : `<div>${esc(r.Contexte || '')}</div>`}</label>`
         : redige ? `<label class="large petit" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-avec-contexte> Ajouter un contexte <span class="muted">(rare : renouvellement, visite demandée par le chef d'établissement, retour de congé…)</span></label>` : ''}
       <div class="large">${ch('Theme', 'Thème de la séance', r.Theme)}</div>
+      ${redige ? blocLienProf(r) : ''}
     </div></details>
     <div class="onglets">
       ${t.Positionnement ? `<button data-onglet="md" class="${onglet === 'md' ? 'actif' : ''}" title="Positionnement sur les compétences, à faire d'abord : outil interne, jamais imprimé dans le rapport">1. Positionnement</button>` : ''}
@@ -1199,6 +1218,22 @@ function brancherFiche(r) {
   const fiche = $('fiche');
   brancherApercu(r);
   fiche.querySelectorAll('[data-onglet]').forEach(b => b.addEventListener('click', async () => { await envoyer(); onglet = b.dataset.onglet; afficherFiche(); }));
+  const sv = fiche.querySelector('select[data-valideur]');
+  if (sv) sv.addEventListener('change', async () => {
+    await envoyer();
+    const x = rapportSel(), n = Number(sv.value) || 0;
+    if (n === x.Valideur) return;
+    await ecrireRapport([['UpdateRecord', TABLE, x.id, { Valideur: n, Historique: ajouterHistorique(x.Historique, initialesMoi() || (moi && moi.Email) || '',
+      `IA-IPR du cartouche : ${nomPers(x.Valideur) || '—'} → ${nomPers(n) || '—'}`) }]], 'IA-IPR changé');
+  });
+  if ($('lien-prof-q')) {
+    $('lien-prof-q').addEventListener('input', () => { lienProfQ = $('lien-prof-q').value; resultatsLienProf(); });
+    $('lien-prof-res').addEventListener('click', e => {
+      const d = e.target.closest('[data-lier-prof]'), p = d && D.profs.find(x => x.id === Number(d.dataset.lierProf));
+      if (p) lierProf(rapportSel(), p);
+    });
+    resultatsLienProf();
+  }
   fiche.querySelectorAll('[data-champ]').forEach(i => i.addEventListener('input', () => {
     const c = i.dataset.champ;
     let v = i.value;
@@ -1397,6 +1432,41 @@ function brancherFiche(r) {
     if (plan.length) await ecrire(plan, 'Visite du plan : rapport retiré');
     if (await ecrire([['RemoveRecord', TABLE, r.id]], 'Rapport supprimé')) { choisir(0); await charger(); afficherFiche(); }
   });
+}
+
+// --- En-tête : IA-IPR du cartouche et fiche du ou de la professeur·e (2026-12-07) ---
+// IA-IPR (ou admin) : choisit l'IA-IPR d'un rapport de CMi (ex. ancien rapport importé avec le mauvais nom).
+const changeValideur = (r, redige, parIpr) => redige && !parIpr && (estIpr(moi) || estAdmin(moi));
+// Relier le rapport à la fiche du fichier des professeur·es (rapport importé sans lien, ou mauvais lien) : identité et
+// statut du cartouche repris de la fiche ; l'établissement du rapport (au jour de la visite) ne change pas.
+let lienProfQ = '';
+function blocLienProf(r) {
+  const p = r.Professeur && D.profs.find(x => x.id === r.Professeur);
+  return `<div class="champ large lien-prof"><span>Fiche du fichier des professeur·es (statut du cartouche)</span>
+    <div>${p ? `Reliée : <strong>${esc([p.Civilite, p.Nom, p.Prenom].filter(Boolean).join(' '))}</strong> <span class="muted">— ${esc((D.etabs.find(e => e.UAI === p.UAI) || {}).Nom || p.UAI || '')} · ${esc(statutAffiche(p))}</span>`
+      : `<span class="muted">Aucune fiche reliée${r.Importe ? ' (rapport importé)' : ''} : le statut du cartouche n'est pas calculé.</span>`}</div>
+    <input type="search" id="lien-prof-q" value="${esc(lienProfQ)}" placeholder="${p ? 'Changer de fiche : nom, prénom ou UAI…' : 'Chercher la fiche : nom, prénom ou UAI…'}" autocomplete="off">
+    <div class="resultats" id="lien-prof-res" hidden></div></div>`;
+}
+function resultatsLienProf() {
+  const div = $('lien-prof-res');
+  if (!div) return;
+  const res = lienProfQ.trim().length >= 2 ? rechercher(D.profs, [], lienProfQ).profs : [];
+  div.hidden = !res.length && !lienProfQ.trim();
+  div.innerHTML = res.length ? res.map(x => `<div data-lier-prof="${x.id}"><strong>${esc(x.Nom)}</strong> ${esc(x.Prenom)}
+      <span class="muted">— ${esc((D.etabs.find(e => e.UAI === x.UAI) || {}).Nom || x.UAI)} · ${esc(statutAffiche(x))}</span></div>`).join('')
+    : lienProfQ.trim().length >= 2 ? '<p class="muted petit">Aucune fiche.</p>' : '';
+}
+async function lierProf(r, p) {
+  await envoyer();
+  const code = (typeDe(r) || {}).Code;
+  const v = { Professeur: p.id, Prof_civilite: civilite(p.Civilite) || r.Prof_civilite || '', Prof_nom: p.Nom || r.Prof_nom, Prof_prenom: p.Prenom || r.Prof_prenom || '',
+    Prof_statut: statutDuProf(p, code, r.Date_visite) || r.Prof_statut || '' };
+  if (colonneDiscipline && disciplineDuProf(p)) v.Discipline = disciplineDuProf(p);
+  if ('Stagiaire_hors_liste' in r) v.Stagiaire_hors_liste = pstgHorsListe(code, p, optsType(p, r.Date_visite));
+  lienProfQ = '';
+  await ecrireRapport([['UpdateRecord', TABLE, r.id, { ...v,
+    Historique: ajouterHistorique(r.Historique, initialesMoi() || (moi && moi.Email) || '', `fiche professeur·e reliée : ${[p.Nom, p.Prenom].filter(Boolean).join(' ')} (statut : ${v.Prof_statut || '—'})`) }]], 'Fiche reliée, statut recalculé');
 }
 
 // --- Changer le statut à la main (IA-IPR, admin) ---
