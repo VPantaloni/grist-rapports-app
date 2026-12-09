@@ -54,7 +54,8 @@
   .bloc h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px; }
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 10px; }
   .grille .large { grid-column: 1 / -1; }
-  .onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 6px 0 10px; }
+  .onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 0 0 10px; position: sticky; top: -12px; z-index: 5;
+    background: var(--bg); padding-top: 12px; margin-top: -12px; }
   .onglets button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 10px; }
   .onglets button.actif { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
   .rubrique { margin-bottom: 14px; }
@@ -271,7 +272,7 @@ import { TABLE, STATUTS, civilite, typePropose, pstgHorsListe, statutAffiche, li
   diffMots, peutImporter } from './logique.js';
 import { lireCollage, lireNomPrenom, lireEtab, lireDate, typeImporte, repartir, contenuImporte, trouverPersonne, candidatsProf, validerImport } from './import.js';
 import { htmlImpression, htmlPositionnement } from './impression.js';
-import { rendreRubrique, sourceRubrique, entourer, basculerPuces, CSS_RENDU } from './mise-en-forme.js';
+import { rendreRubrique, sourceRubrique, entourer, basculerPuces, CSS_RENDU, guillemet, entourerGuillemets, finsDePage } from './mise-en-forme.js';
 import { barreMaths, brancherBarreMaths } from '../commun/texte.js';
 
 const pref = preferences('Rapports');
@@ -764,6 +765,7 @@ const barreRedaction = () => `<div class="barre-md" role="toolbar" aria-label="M
   <button type="button" data-md-outil="gras" title="Gras : **texte** (Ctrl/Cmd + B)"><strong>B</strong></button>
   <button type="button" data-md-outil="italique" title="Italique : *texte* (Ctrl/Cmd + I)"><em>I</em></button>
   <button type="button" data-md-outil="puces" title="Puces : « - » en début de ligne (lignes sélectionnées)">• Puces</button>
+  <button type="button" data-md-outil="guillemets" title="Guillemets français autour de la sélection. La touche &quot; les tape aussi directement : « au début, » à la fin">«&nbsp;»</button>
   <span class="sep"></span>${barreMaths()}
   <label class="voir-rendu"><input type="checkbox" id="voir-rendu" ${renduVisible ? 'checked' : ''}> Voir le rendu</label>
   ${FENETRE ? `<button type="button" id="redac-ecran" class="primary" title="Plein écran du navigateur (Échap pour en sortir)">${document.fullscreenElement ? '⤡ Réduire' : '⛶ Plein écran'}</button>
@@ -779,7 +781,7 @@ function ouvrirFenetreRedaction(r, vue = 'redaction') {
   try { w = window.open(`${location.pathname}?${vue}=${r.id}`, `rapports-${vue}-${r.id}`, `popup=yes,left=0,top=0,width=${l},height=${h}`); } catch (e) { w = null; }
   if (!w) {
     toast('Fenêtre bloquée par le navigateur : plein écran dans le widget (autoriser les fenêtres surgissantes pour ce site).', true);
-    if (vue === 'apercu') basculerPlein(true); else redactionPlein(true);
+    if (vue === 'apercu') { onglet = 'apercu'; pleinEcran = true; afficherFiche(); } else redactionPlein(true);
     return;
   }
   fenetreRedac = w; fenetreRedacId = r.id;
@@ -836,6 +838,12 @@ function afficherFiche() {
   const ch = (id, lib, val, attrs = '') => `<label class="champ"><span>${lib}</span>${redige
     ? `<input type="text" data-champ="${id}" value="${esc(val ?? '')}" ${attrs}>` : `<div>${esc(val ?? '') || '<span class="muted">—</span>'}</div>`}</label>`;
   $('fiche').innerHTML = `
+    <div class="onglets">
+      ${t.Positionnement ? `<button data-onglet="md" class="${onglet === 'md' ? 'actif' : ''}" title="Positionnement sur les compétences, à faire d'abord : outil interne, jamais imprimé dans le rapport">1. Positionnement</button>` : ''}
+      <button data-onglet="redaction" class="${onglet === 'redaction' ? 'actif' : ''}">${t.Positionnement ? '2. ' : ''}Rédaction</button>
+      <button data-onglet="apercu" class="${onglet === 'apercu' ? 'actif' : ''}" title="Le rapport mis en page, comme imprimé ; ${redige ? 'texte modifiable sur place' : 'lecture seule'}">Aperçu${redige ? ' et retouches' : ''}</button>
+      <button data-onglet="historique" class="${onglet === 'historique' ? 'actif' : ''}">Historique</button>
+    </div>
     <div class="entete">
       <h1>${esc([r.Prof_civilite, r.Prof_nom, r.Prof_prenom].filter(Boolean).join(' '))}
         <span class="sous">${esc(t.Libelle || t.Code || '')} · ${esc(r.Etab_nom)} (${esc(r.Etab_commune)}) · visite du ${esc(dateFr(r.Date_visite))}</span></h1>
@@ -868,12 +876,6 @@ function afficherFiche() {
       <div class="large">${ch('Theme', 'Thème de la séance', r.Theme)}</div>
       ${redige ? blocLienProf(r) : ''}
     </div></details>
-    <div class="onglets">
-      ${t.Positionnement ? `<button data-onglet="md" class="${onglet === 'md' ? 'actif' : ''}" title="Positionnement sur les compétences, à faire d'abord : outil interne, jamais imprimé dans le rapport">1. Positionnement</button>` : ''}
-      <button data-onglet="redaction" class="${onglet === 'redaction' ? 'actif' : ''}">${t.Positionnement ? '2. ' : ''}Rédaction</button>
-      <button data-onglet="apercu" class="${onglet === 'apercu' ? 'actif' : ''}" title="Le rapport mis en page, comme imprimé ; ${redige ? 'texte modifiable sur place' : 'lecture seule'}">Aperçu${redige ? ' et retouches' : ''}</button>
-      <button data-onglet="historique" class="${onglet === 'historique' ? 'actif' : ''}">Historique</button>
-    </div>
     <div id="corps">${onglet === 'apercu' ? `<div class="cadre-apercu ${pleinEcran ? 'plein' : ''}"><div class="apercu-outils">
         ${relPossible ? basculeRelecture(direct) : ''}<span class="aide">${direct ? 'Correction directe : cliquez dans un paragraphe, vos modifications remplacent le texte.' : relit ? 'Relecture : vos modifications restent des <ins>suggestions</ins> ; sélectionnez un passage pour le <strong>commenter</strong>.'
           : redige ? 'Cliquez dans un paragraphe pour le corriger (enregistré, repris dans Rédaction).' : repond ? 'Rapport en relecture.' : 'Lecture seule.'}${repond
@@ -1134,6 +1136,37 @@ function brancherApercu(r) {
     });
     doc.querySelectorAll('[data-rub]').forEach(b => rendre(b.dataset.rub));
     if (redige) doc.querySelectorAll('[data-champ]').forEach(el => el.setAttribute('contenteditable', 'plaintext-only'));
+    doc.addEventListener('beforeinput', guillemetsFrancais);
+    // Fins de page (estimées) : traits rouges en pointillés, jamais imprimés ; recalculées pendant la frappe.
+    const marquerPages = () => {
+      const page = doc.querySelector('.page'), table = page && page.querySelector('table.mise');
+      if (!table) return;
+      page.style.position = 'relative';
+      page.querySelectorAll('.fin-page').forEach(x => x.remove());
+      const sonde = doc.createElement('div'); sonde.style.cssText = 'position:absolute;visibility:hidden;height:100mm;width:1px';
+      page.appendChild(sonde); const mm = sonde.offsetHeight / 100; sonde.remove();
+      if (!mm) return;
+      const haut = el => { let y = 0; for (let x = el; x && x !== page; x = x.offsetParent) y += x.offsetTop; return y; };
+      // À l'écran comme à l'impression, la page 1 commence en haut du tableau (l'en-tête de la page 1 recouvre le thead).
+      const y0 = haut(table);
+      const sauts = [...doc.querySelectorAll('.rub.saut')].map(x => (haut(x) - y0) / mm);
+      const fins = finsDePage((table.offsetHeight) / mm, sauts);
+      fins.forEach((f, i) => {
+        const d = doc.createElement('div'); d.className = 'fin-page';
+        d.style.cssText = `position:absolute;left:-8mm;right:-8mm;top:${(y0 + f.y * mm).toFixed(1)}px;border-top:1.5px dashed #dc2626;pointer-events:none;z-index:3`;
+        d.innerHTML = `<span style="position:absolute;right:0;top:-1.6em;font:11px system-ui,sans-serif;color:#dc2626;background:#fff;padding:0 4px">${f.force ? 'saut de page' : `fin de la page ${i + 1} (estimée)`}</span>`;
+        page.appendChild(d);
+      });
+    };
+    if (!doc.getElementById('style-fin-page')) {
+      const st = doc.createElement('style'); st.id = 'style-fin-page'; st.textContent = '@media print { .fin-page { display: none !important; } }';
+      doc.head.appendChild(st);
+    }
+    marquerPages();
+    let attentePages = 0;
+    doc.addEventListener('input', () => { clearTimeout(attentePages); attentePages = setTimeout(marquerPages, 400); });
+    doc.addEventListener('focusout', () => setTimeout(marquerPages, 50));
+    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(marquerPages);
     win.scrollTo(0, scrollApercu);
     win.addEventListener('scroll', () => { scrollApercu = win.scrollY; });
     doc.addEventListener('focusin', e => {
@@ -1217,7 +1250,12 @@ function brancherApercu(r) {
 function brancherFiche(r) {
   const fiche = $('fiche');
   brancherApercu(r);
-  fiche.querySelectorAll('[data-onglet]').forEach(b => b.addEventListener('click', async () => { await envoyer(); onglet = b.dataset.onglet; afficherFiche(); }));
+  fiche.querySelectorAll('[data-onglet]').forEach(b => b.addEventListener('click', async () => {
+    await envoyer();
+    // « Aperçu et retouches » : la fenêtre plein écran directement (2026-12-09) ; dans le widget si elle est bloquée.
+    if (b.dataset.onglet === 'apercu' && !FENETRE) { ouvrirFenetreRedaction(r, 'apercu'); return; }
+    onglet = b.dataset.onglet; afficherFiche();
+  }));
   const sv = fiche.querySelector('select[data-valideur]');
   if (sv) sv.addEventListener('change', async () => {
     await envoyer();
@@ -1246,7 +1284,9 @@ function brancherFiche(r) {
   const outil = nom => {
     const c = champ();
     if (!c || c.readOnly) return;
-    const x = nom === 'puces' ? basculerPuces(c.value, c.selectionStart, c.selectionEnd) : entourer(c.value, c.selectionStart, c.selectionEnd, nom === 'gras' ? '**' : '*');
+    const x = nom === 'puces' ? basculerPuces(c.value, c.selectionStart, c.selectionEnd)
+      : nom === 'guillemets' ? entourerGuillemets(c.value, c.selectionStart, c.selectionEnd)
+      : entourer(c.value, c.selectionStart, c.selectionEnd, nom === 'gras' ? '**' : '*');
     c.value = x.texte; c.focus(); c.setSelectionRange(x.debut, x.fin);
     c.dispatchEvent(new Event('input', { bubbles: true }));
   };
@@ -1254,6 +1294,7 @@ function brancherFiche(r) {
     b.addEventListener('mousedown', e => e.preventDefault());   // garder la sélection dans la rubrique
     b.addEventListener('click', () => outil(b.dataset.mdOutil));
   });
+  fiche.addEventListener('beforeinput', guillemetsFrancais);
   fiche.querySelectorAll('textarea[data-texte], textarea[data-sugg]').forEach(t => t.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || !['b', 'i'].includes(e.key.toLowerCase())) return;
     e.preventDefault(); champActif = t; outil(e.key.toLowerCase() === 'b' ? 'gras' : 'italique');
@@ -1432,6 +1473,31 @@ function brancherFiche(r) {
     if (plan.length) await ecrire(plan, 'Visite du plan : rapport retiré');
     if (await ecrire([['RemoveRecord', TABLE, r.id]], 'Rapport supprimé')) { choisir(0); await charger(); afficherFiche(); }
   });
+}
+
+// --- Guillemets français : la touche " tape « ou » (zones de texte, champs, aperçu) ---
+function guillemetsFrancais(e) {
+  if (e.inputType !== 'insertText' || e.data !== '"') return;
+  const el = e.target;
+  if (el.matches && el.matches('textarea, input[type="text"]')) {
+    if (el.readOnly || el.disabled) return;
+    e.preventDefault();
+    const t = guillemet(el.value, el.selectionStart);
+    if (!el.ownerDocument.execCommand('insertText', false, t)) {
+      el.setRangeText(t, el.selectionStart, el.selectionEnd, 'end');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    return;
+  }
+  if (el.isContentEditable) {   // aperçu : texte avant le curseur dans l'élément modifiable
+    const doc = el.ownerDocument, sel = doc.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const r = sel.getRangeAt(0).cloneRange(), hote = el.closest('[contenteditable]') || el;
+    r.setStart(hote, 0);
+    e.preventDefault();
+    const t = guillemet(r.toString(), r.toString().length);
+    doc.execCommand('insertText', false, t);
+  }
 }
 
 // --- En-tête : IA-IPR du cartouche et fiche du ou de la professeur·e (2026-12-07) ---

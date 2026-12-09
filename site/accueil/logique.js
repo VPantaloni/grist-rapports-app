@@ -53,10 +53,14 @@ export function libelleRole(moi) {
   const r = moi ? liste(moi.Roles) : [];
   return ['IA-IPR', 'CMi', 'Administrateur·trice'].filter(x => r.includes(x)).join(' · ');
 }
-// Cartes à afficher : entrées du menu (dans leur ordre), texte du profil ; écrans sans texte pour ce profil ignorés.
+// Cartes à afficher : Rapports puis Plan d'inspection en tête (2026-12-09), puis les autres entrées du menu dans leur
+// ordre ; texte du profil ; écrans sans texte pour ce profil ignorés.
+const EN_TETE = ['rapports', 'plan'];
 /** @param {{ cle: string, libelle: string }[]} menu @param {'cmi' | 'ipr'} p */
 export function cartes(menu, p) {
-  return menu.filter(e => e.cle !== 'accueil' && CARTES[e.cle] && CARTES[e.cle][p])
+  const rang = (/** @type {string} */ c) => { const i = EN_TETE.indexOf(c); return i < 0 ? EN_TETE.length : i; };
+  return menu.map((e, i) => ({ e, i })).sort((a, b) => rang(a.e.cle) - rang(b.e.cle) || a.i - b.i).map(x => x.e)
+    .filter(e => e.cle !== 'accueil' && CARTES[e.cle] && CARTES[e.cle][p])
     .map(e => ({ cle: e.cle, ...(/** @type {Texte} */ (CARTES[e.cle][p])), titre: e.libelle || /** @type {Texte} */ (CARTES[e.cle][p]).titre }));
 }
 

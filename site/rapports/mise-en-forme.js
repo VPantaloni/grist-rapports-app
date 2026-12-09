@@ -92,3 +92,37 @@ export function basculerPuces(texte, a, b) {
   const bloc = neuves.join('\n');
   return { texte: texte.slice(0, d) + bloc + texte.slice(f), debut: d, fin: d + bloc.length };
 }
+
+// --- Guillemets français (2026-12-09) : la touche " donne « (ouvrant, suivi d'une espace insécable) ou » (fermant,
+// précédé d'une espace insécable) selon ce qui précède le curseur ; dans une formule $…$, le " reste tel quel.
+export const NBSP = ' ';
+/** @param {string} texte @param {number} pos @returns {string} le texte à insérer à la place du " tapé */
+export function guillemet(texte, pos) {
+  const avant = String(texte || '').slice(0, pos);
+  const ligne = avant.slice(avant.lastIndexOf('\n') + 1);
+  if (((ligne.match(/(?<!\\)\$/g) || []).length) % 2 === 1) return '"';   // dans une formule
+  const c = avant.slice(-1);
+  return !c || /[\s(\[{'’« \-–—/]/.test(c) ? `«${NBSP}` : `${NBSP}»`;
+}
+// Bouton « » : entoure la sélection [a, b) de guillemets (espaces insécables) ; sans sélection, insère « ‸ ».
+/** @param {string} texte @param {number} a @param {number} b */
+export function entourerGuillemets(texte, a, b) {
+  const sel = texte.slice(a, b).trim();
+  const o = `«${NBSP}`, f = `${NBSP}»`;
+  return { texte: texte.slice(0, a) + o + sel + f + texte.slice(b), debut: a + o.length, fin: a + o.length + sel.length };
+}
+// Fins de page de l'aperçu (A4, marges 12 / 16 mm : 269 mm de hauteur utile ; en-tête des pages suivantes : 18 mm,
+// absent de l'aperçu à l'écran). Positions en mm depuis le haut du contenu ; un saut de page forcé (rubrique à la
+// position donnée) commence une nouvelle page.
+/** @param {number} hauteur hauteur totale du contenu (mm) @param {number[]} sauts positions des sauts forcés (mm) */
+export function finsDePage(hauteur, sauts = [], o = { page: 269, entete: 18 }) {
+  const fins = [];
+  let fin = o.page;
+  const s = [...sauts].sort((x, y) => x - y);
+  for (let i = 0; fin < hauteur + 0.01 || i < s.length; ) {
+    if (i < s.length && s[i] <= fin) { if (s[i] > 0) fins.push({ y: s[i], force: true }); fin = s[i] + o.page - o.entete; i++; continue; }
+    if (fin >= hauteur) break;
+    fins.push({ y: fin, force: false }); fin += o.page - o.entete;
+  }
+  return fins;
+}
