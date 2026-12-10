@@ -112,7 +112,7 @@
     gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   .barre .etat { margin-left: auto; font-size: 12px; color: var(--muted); }
   .resultats { max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; margin: 4px 0 10px; }
-  .resultats div[data-uai], .resultats div[data-prof], .resultats div[data-lier-prof] { padding: 5px 8px; cursor: pointer; border-bottom: 1px solid var(--border); }
+  .resultats div[data-uai], .resultats div[data-prof], .resultats div[data-lier-prof], .resultats div[data-etab-uai] { padding: 5px 8px; cursor: pointer; border-bottom: 1px solid var(--border); }
   .resultats div:hover { background: var(--sel); }
   .resultats .titre { padding: 4px 8px; font-size: 11px; color: var(--muted); text-transform: uppercase; background: var(--bg2); }
   .puce { display: inline-flex; gap: 6px; align-items: center; padding: 2px 4px 2px 10px; border-radius: 12px; background: var(--sel); margin-bottom: 6px; }
@@ -765,6 +765,7 @@ const barreRedaction = () => `<div class="barre-md" role="toolbar" aria-label="M
   <button type="button" data-md-outil="gras" title="Gras : **texte** (Ctrl/Cmd + B)"><strong>B</strong></button>
   <button type="button" data-md-outil="italique" title="Italique : *texte* (Ctrl/Cmd + I)"><em>I</em></button>
   <button type="button" data-md-outil="puces" title="Puces : « - » en début de ligne (lignes sélectionnées)">• Puces</button>
+  <button type="button" data-md-outil="insecable" title="Espace insécable (aussi Ctrl + Maj + Espace) : avant « : ; ! ? », entre un nombre et son unité…">⍽</button>
   <button type="button" data-md-outil="guillemets" title="Guillemets français autour de la sélection. La touche &quot; les tape aussi directement : « au début, » à la fin">«&nbsp;»</button>
   <span class="sep"></span>${barreMaths()}
   <label class="voir-rendu"><input type="checkbox" id="voir-rendu" ${renduVisible ? 'checked' : ''}> Voir le rendu</label>
@@ -852,6 +853,7 @@ function afficherFiche() {
     ${masque() ? `<div class="alerte">${esc(TIP_MASQUE)}.</div>` : ''}
     ${r.Stagiaire_hors_liste ? '<div class="alerte">⚠ PSTG hors liste : pas dans la liste des stagiaires de Siiprien.</div>' : ''}
     ${alerteType(r, t, redige)}
+    ${redige ? alerteEtab(r) : ''}
     ${blocRelecteurs(r, redige)}
     ${r.Statut === 'À reprendre' ? '<div class="alerte">Rapport renvoyé : voir les suggestions et commentaires de l\'IA-IPR sous les rubriques.</div>' : ''}
     <details class="bloc entete-bloc" ${enteteOuvert ? 'open' : ''}><summary><strong>En-tête</strong><span class="resume">${esc([statutImprime(r), r.UAI,
@@ -874,6 +876,7 @@ function afficherFiche() {
           : `<div>${esc(r.Contexte || '')}</div>`}</label>`
         : redige ? `<label class="large petit" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-avec-contexte> Ajouter un contexte <span class="muted">(rare : renouvellement, visite demandée par le chef d'établissement, retour de congé…)</span></label>` : ''}
       <div class="large">${ch('Theme', 'Thème de la séance', r.Theme)}</div>
+      ${redige ? blocEtab(r) : ''}
       ${redige ? blocLienProf(r) : ''}
     </div></details>
     <div id="corps">${onglet === 'apercu' ? `<div class="cadre-apercu ${pleinEcran ? 'plein' : ''}"><div class="apercu-outils">
@@ -1114,6 +1117,7 @@ function brancherApercu(r) {
       const src = enSource(code);
       el.classList.toggle('source', src); el.classList.toggle('rendu', !src);
       el.innerHTML = src ? v.html : rendreRubrique(sourceRubrique(figee[code] || { md: true }, affiche(code), grille), { katex: win.katex || window.katex });
+      if (src && doc.activeElement !== el) mathsDans(el, win.katex || window.katex);   // relecture : formules rendues aussi (2026-12-10)
       if (mode(code) === 'lecture' || !src) el.removeAttribute('contenteditable'); else el.setAttribute('contenteditable', 'plaintext-only');
       el.title = !src && mode(code) !== 'lecture' ? 'Cliquer pour corriger (texte source : **gras**, *italique*, - puces, $formules$)' : '';
       bloc.querySelector('.notes').innerHTML = htmlNotes(r, code, { apercu: true, relit, repond, perdues: v.perdues });
@@ -1137,6 +1141,7 @@ function brancherApercu(r) {
     doc.querySelectorAll('[data-rub]').forEach(b => rendre(b.dataset.rub));
     if (redige) doc.querySelectorAll('[data-champ]').forEach(el => el.setAttribute('contenteditable', 'plaintext-only'));
     doc.addEventListener('beforeinput', guillemetsFrancais);
+    doc.addEventListener('keydown', raccourciInsecable);
     // Fins de page (estimées) : traits rouges en pointillés, jamais imprimés ; recalculées pendant la frappe.
     const marquerPages = () => {
       const page = doc.querySelector('.page'), table = page && page.querySelector('table.mise');
@@ -1264,6 +1269,12 @@ function brancherFiche(r) {
     await ecrireRapport([['UpdateRecord', TABLE, x.id, { Valideur: n, Historique: ajouterHistorique(x.Historique, initialesMoi() || (moi && moi.Email) || '',
       `IA-IPR du cartouche : ${nomPers(x.Valideur) || '—'} → ${nomPers(n) || '—'}`) }]], 'IA-IPR changé');
   });
+  fiche.querySelectorAll('.alerte [data-etab-uai]').forEach(b => b.addEventListener('click', () => changerEtab(rapportSel(), b.dataset.etabUai)));
+  if ($('etab-q')) {
+    $('etab-q').addEventListener('input', () => { etabQ = $('etab-q').value; resultatsEtab(); });
+    $('etab-res').addEventListener('click', e => { const d = e.target.closest('[data-etab-uai]'); if (d) changerEtab(rapportSel(), d.dataset.etabUai); });
+    resultatsEtab();
+  }
   if ($('lien-prof-q')) {
     $('lien-prof-q').addEventListener('input', () => { lienProfQ = $('lien-prof-q').value; resultatsLienProf(); });
     $('lien-prof-res').addEventListener('click', e => {
@@ -1284,6 +1295,7 @@ function brancherFiche(r) {
   const outil = nom => {
     const c = champ();
     if (!c || c.readOnly) return;
+    if (nom === 'insecable') { insererInsecable(c); return; }
     const x = nom === 'puces' ? basculerPuces(c.value, c.selectionStart, c.selectionEnd)
       : nom === 'guillemets' ? entourerGuillemets(c.value, c.selectionStart, c.selectionEnd)
       : entourer(c.value, c.selectionStart, c.selectionEnd, nom === 'gras' ? '**' : '*');
@@ -1295,6 +1307,7 @@ function brancherFiche(r) {
     b.addEventListener('click', () => outil(b.dataset.mdOutil));
   });
   fiche.addEventListener('beforeinput', guillemetsFrancais);
+  fiche.addEventListener('keydown', raccourciInsecable);
   fiche.querySelectorAll('textarea[data-texte], textarea[data-sugg]').forEach(t => t.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || !['b', 'i'].includes(e.key.toLowerCase())) return;
     e.preventDefault(); champActif = t; outil(e.key.toLowerCase() === 'b' ? 'gras' : 'italique');
@@ -1475,7 +1488,42 @@ function brancherFiche(r) {
   });
 }
 
+// Formules $…$ et $$…$$ rendues par KaTeX dans les nœuds de texte d'un élément (rubrique en relecture, affichée avec
+// ses couleurs) ; une formule coupée par une suggestion reste en texte. Au clic, la rubrique repasse en texte brut.
+function mathsDans(el, katex) {
+  if (!katex || !el) return;
+  const doc = el.ownerDocument, w = doc.createTreeWalker(el, 4), noeuds = [];
+  while (w.nextNode()) if (/\$[^$]+\$/.test(w.currentNode.nodeValue)) noeuds.push(w.currentNode);
+  for (const n of noeuds) {
+    const morceaux = n.nodeValue.split(/(\$\$[^$]+\$\$|\$[^$\n]+\$)/);
+    if (morceaux.length < 2) continue;
+    const f = doc.createDocumentFragment();
+    morceaux.forEach((m, i) => {
+      if (i % 2 === 0) { if (m) f.appendChild(doc.createTextNode(m)); return; }
+      const bloc = m.startsWith('$$'), tex = bloc ? m.slice(2, -2) : m.slice(1, -1), span = doc.createElement('span');
+      try { span.innerHTML = katex.renderToString(tex, { displayMode: bloc, throwOnError: false }); } catch { span.textContent = m; }
+      f.appendChild(span);
+    });
+    n.parentNode.replaceChild(f, n);
+  }
+}
+
 // --- Guillemets français : la touche " tape « ou » (zones de texte, champs, aperçu) ---
+// Espace insécable à la place de la sélection (zone de texte, champ ou élément modifiable de l'aperçu).
+function insererInsecable(el) {
+  const doc = el.ownerDocument;
+  el.focus();
+  if (doc.execCommand('insertText', false, '\u00a0')) return;
+  if ('setRangeText' in el) { el.setRangeText('\u00a0', el.selectionStart, el.selectionEnd, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+// Ctrl + Maj + Espace (Cmd + Maj + Espace sur Mac) : espace insécable.
+function raccourciInsecable(e) {
+  if (e.key !== ' ' || !e.shiftKey || !(e.ctrlKey || e.metaKey)) return;
+  const el = e.target;
+  if (!(el.matches && el.matches('textarea, input[type="text"]')) && !el.isContentEditable) return;
+  if (el.readOnly || el.disabled) return;
+  e.preventDefault(); insererInsecable(el);
+}
 function guillemetsFrancais(e) {
   if (e.inputType !== 'insertText' || e.data !== '"') return;
   const el = e.target;
@@ -1506,6 +1554,45 @@ const changeValideur = (r, redige, parIpr) => redige && !parIpr && (estIpr(moi) 
 // Relier le rapport à la fiche du fichier des professeur·es (rapport importé sans lien, ou mauvais lien) : identité et
 // statut du cartouche repris de la fiche ; l'établissement du rapport (au jour de la visite) ne change pas.
 let lienProfQ = '';
+// Établissement du cartouche (2026-12-10) : modifiable par recherche (format « Nom (Commune) – UAI » de l'annuaire) ;
+// l'établissement réel noté au plan (visite reliée) ou dans la fiche du suivi PSTG est proposé s'il diffère.
+let etabQ = '';
+const etabDeUai = uai => D.etabs.find(e => e.UAI === uai);
+function etabDuPlan(r) {
+  const v = D.visites.find(x => x.Rapport === r.id && x.UAI);
+  const s = stagiaireDu(r);
+  const uai = (v && v.UAI) || (s && s.UAI_choisi && s.UAI) || '';
+  if (!uai || uai === r.UAI) return null;
+  const e = etabDeUai(uai);
+  return { UAI: uai, Nom: (e && e.Nom) || (v && v.Etab_nom) || (s && s.Etab_nom) || uai, Commune: (e && e.Commune) || (s && s.Etab_commune) || '', source: v && v.UAI === uai ? 'le plan d\'inspection' : 'la fiche du suivi PSTG' };
+}
+function alerteEtab(r) {
+  const e = etabDuPlan(r);
+  return e ? `<div class="alerte">L'établissement noté dans ${esc(e.source)} est <strong>${esc(e.Nom)}${e.Commune ? ` (${esc(e.Commune)})` : ''} – ${esc(e.UAI)}</strong>,
+    le cartouche indique ${esc(r.Etab_nom || '—')}${r.UAI ? ` – ${esc(r.UAI)}` : ''}. <button type="button" class="primary" data-etab-uai="${esc(e.UAI)}">Reprendre cet établissement</button></div>` : '';
+}
+function blocEtab(r) {
+  return `<div class="champ large lien-prof"><span>Établissement du cartouche</span>
+    <div><strong>${esc(r.Etab_nom || '—')}</strong>${r.Etab_commune ? ` (${esc(r.Etab_commune)})` : ''}${r.UAI ? ` – ${esc(r.UAI)}` : ''}</div>
+    <input type="search" id="etab-q" value="${esc(etabQ)}" placeholder="Changer d'établissement : nom, commune ou UAI…" autocomplete="off">
+    <div class="resultats" id="etab-res" hidden></div></div>`;
+}
+function resultatsEtab() {
+  const div = $('etab-res');
+  if (!div) return;
+  const res = etabQ.trim().length >= 2 ? rechercher([], D.etabs, etabQ).etabs : [];
+  div.hidden = !etabQ.trim();
+  div.innerHTML = res.length ? res.map(e => `<div data-etab-uai="${esc(e.UAI)}"><strong>${esc(e.Nom)}</strong> <span class="muted">(${esc(e.Commune || '')}) – ${esc(e.UAI)}</span></div>`).join('')
+    : etabQ.trim().length >= 2 ? '<p class="muted petit">Aucun établissement.</p>' : '';
+}
+async function changerEtab(r, uai) {
+  await envoyer();
+  const e = etabDeUai(uai) || etabDuPlan(r) || { UAI: uai, Nom: uai, Commune: '' };
+  etabQ = '';
+  await ecrireRapport([['UpdateRecord', TABLE, r.id, { UAI: e.UAI, Etab_nom: e.Nom || '', Etab_commune: e.Commune || '',
+    Historique: ajouterHistorique(r.Historique, initialesMoi() || (moi && moi.Email) || '', `établissement : ${r.Etab_nom || '—'} → ${e.Nom || e.UAI}`) }]], 'Établissement changé');
+}
+
 function blocLienProf(r) {
   const p = r.Professeur && D.profs.find(x => x.id === r.Professeur);
   return `<div class="champ large lien-prof"><span>Fiche du fichier des professeur·es (statut du cartouche)</span>
